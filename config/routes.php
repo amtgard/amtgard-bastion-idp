@@ -9,6 +9,7 @@ use Amtgard\IdP\Controllers\Client\FacebookAuthController;
 use Amtgard\IdP\Utility\AppleLoginFeature;
 use Amtgard\IdP\Controllers\Client\GoogleAuthController;
 use Amtgard\IdP\Controllers\HomeController;
+use Amtgard\IdP\Controllers\PolicyController;
 use Amtgard\IdP\Controllers\Resource\ClientPolicyClaimsController;
 use Amtgard\IdP\Controllers\Resource\ClientServiceFormatController;
 use Amtgard\IdP\Controllers\Resource\ClientUserLookupController;
@@ -43,6 +44,10 @@ return function (App $app) {
     // Home page
     $app->get('/', [HomeController::class, 'index'])->setName('home');
     $app->get('/version', [VersionController::class, 'index'])->setName('version');
+
+    // Policy pages
+    $app->get('/privacy-policy', [PolicyController::class, 'privacyPolicy'])->setName('policy.privacy');
+    $app->get('/data-deletion', [PolicyController::class, 'dataDeletion'])->setName('policy.data_deletion');
 
     $app->get('/.well-known/openid-configuration', [DiscoveryController::class, 'openidConfiguration'])
         ->setName('oidc.discovery');
