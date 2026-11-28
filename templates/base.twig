@@ -12,7 +12,12 @@
     <div class="{% block container_class %}max-w-[800px]{% endblock %} mx-auto bg-white p-6 rounded-lg shadow-sm">
         {% block content %}{% endblock %}
     </div>
-    <p class="mt-6 text-center text-xs text-gray-400">{{ appVersion }}</p>
+    <p class="mt-6 text-center text-xs text-gray-400">
+        <a href="/privacy-policy" class="text-gray-400 hover:underline">Privacy Policy</a>
+        <span class="mx-1">|</span>
+        <a href="/data-deletion" class="text-gray-400 hover:underline">Data Deletion</a>
+    </p>
+    <p class="mt-1 text-center text-xs text-gray-400">{{ appVersion }}</p>
     {% block scripts %}{% endblock %}
 </body>
 </html>
