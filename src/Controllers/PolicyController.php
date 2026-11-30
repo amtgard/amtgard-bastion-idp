@@ -33,4 +33,13 @@ class PolicyController
         $response->getBody()->write($this->twig->render('data-deletion.twig', []));
         return $response;
     }
+
+    /**
+     * Display the terms of service.
+     */
+    public function termsOfService(Request $request, Response $response): Response
+    {
+        $response->getBody()->write($this->twig->render('terms-of-service.twig', []));
+        return $response;
+    }
 }

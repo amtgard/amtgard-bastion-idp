@@ -48,6 +48,7 @@ return function (App $app) {
     // Policy pages
     $app->get('/privacy-policy', [PolicyController::class, 'privacyPolicy'])->setName('policy.privacy');
     $app->get('/data-deletion', [PolicyController::class, 'dataDeletion'])->setName('policy.data_deletion');
+    $app->get('/terms-of-service', [PolicyController::class, 'termsOfService'])->setName('policy.terms');
 
     $app->get('/.well-known/openid-configuration', [DiscoveryController::class, 'openidConfiguration'])
         ->setName('oidc.discovery');
