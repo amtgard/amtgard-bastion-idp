@@ -70,6 +70,22 @@ final class FakeUsernameClaimRepository implements UsernameClaimRepositoryInterf
         unset($this->rows[$username]);
     }
 
+    public function deleteClaimIfOwned(string $username, ?string $userId, string $status): void
+    {
+        if ($this->failDelete) {
+            throw new RuntimeException('delete failed');
+        }
+        $row = $this->rows[$username] ?? null;
+        if ($row !== null && $row['status'] === $status && $row['user_id'] === $userId) {
+            unset($this->rows[$username]);
+        }
+    }
+
+    public function mirrorUsername(string $userId): ?string
+    {
+        return $this->mirrors[$userId] ?? null;
+    }
+
     public function tombstoneClaim(string $username, string $note, string $updatedAt): void
     {
         $row = $this->rows[$username];
@@ -540,6 +556,23 @@ final class UsernameRegistryTest extends TestCase
         foreach (['note_required', 'not_found', 'not_reserved'] as $outcome) {
             $this->assertDecisionLogged('release', $outcome);
         }
+    }
+
+    public function testAdminRenameRevokesRefreshTokens(): void
+    {
+        $this->repo->seed('oldname', 'claimed', 'user-1');
+        $this->repo->mirrors['user-1'] = 'oldname';
+        $revoked = [];
+        $registry = new UsernameRegistry(
+            $this->repo,
+            $this->capture->idpLogging,
+            static function (string $userId) use (&$revoked): void {
+                $revoked[] = $userId;
+            },
+        );
+        $result = $registry->adminRename('admin-1', 'oldname', 'newname', 'test rename');
+        $this->assertTrue($result->ok);
+        $this->assertSame(['user-1'], $revoked);
     }
 
     public function testSearchClampsLimitAndNormalizes(): void

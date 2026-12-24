@@ -229,7 +229,7 @@ class ManagementControllerTest extends TestCase
                 'client_id' => 'new-client',
                 'client_secret' => 'secret-key',
                 'name' => 'New Client',
-                'redirect_uri' => 'http://new-redirect',
+                'redirect_uri' => 'https://new-redirect.example.com/cb',
                 'is_confidential' => 'on'
             ]);
 
@@ -253,7 +253,7 @@ class ManagementControllerTest extends TestCase
             ->identifier('old-client')
             ->clientSecret('old-secret')
             ->name('Old Name')
-            ->redirectUri('http://old-redirect')
+            ->redirectUri('https://old-redirect.example.com/cb')
             ->isConfidential(false)
             ->isDev(false)
             ->build();
@@ -269,7 +269,7 @@ class ManagementControllerTest extends TestCase
                 'client_id' => 'updated-client',
                 'client_secret' => 'new-secret',
                 'name' => 'Updated Name',
-                'redirect_uri' => 'http://new-redirect'
+                'redirect_uri' => 'https://new-redirect.example.com/cb'
             ]);
 
         $this->response->expects($this->once())
@@ -296,7 +296,7 @@ class ManagementControllerTest extends TestCase
             'client_id' => 'gated-client',
             'client_secret' => 'secret-key',
             'name' => 'Gated Client',
-            'redirect_uri' => 'http://gated-redirect',
+            'redirect_uri' => 'https://gated-redirect.example.com/cb',
             'is_confidential' => '1',
             'requires_username_claim' => '1',
         ]);
@@ -316,7 +316,7 @@ class ManagementControllerTest extends TestCase
             'client_id' => 'plain-client',
             'client_secret' => 'secret-key',
             'name' => 'Plain Client',
-            'redirect_uri' => 'http://plain-redirect',
+            'redirect_uri' => 'https://plain-redirect.example.com/cb',
         ]);
         $this->auditLogger->expects($this->once())
             ->method('info')
@@ -333,7 +333,7 @@ class ManagementControllerTest extends TestCase
             ->identifier('old-client')
             ->clientSecret('old-secret')
             ->name('Old Name')
-            ->redirectUri('http://old-redirect')
+            ->redirectUri('https://old-redirect.example.com/cb')
             ->isConfidential(true)
             ->isDev(false)
             ->requiresUsernameClaim(false)
@@ -343,7 +343,7 @@ class ManagementControllerTest extends TestCase
             'client_id' => 'old-client',
             'client_secret' => 'old-secret',
             'name' => 'Old Name',
-            'redirect_uri' => 'http://old-redirect',
+            'redirect_uri' => 'https://old-redirect.example.com/cb',
             'is_confidential' => '1',
             'requires_username_claim' => '1',
         ]);
@@ -365,7 +365,7 @@ class ManagementControllerTest extends TestCase
             ->identifier('old-client')
             ->clientSecret('old-secret')
             ->name('Old Name')
-            ->redirectUri('http://old-redirect')
+            ->redirectUri('https://old-redirect.example.com/cb')
             ->isConfidential(true)
             ->isDev(false)
             ->requiresUsernameClaim(true)
@@ -375,7 +375,7 @@ class ManagementControllerTest extends TestCase
             'client_id' => 'old-client',
             'client_secret' => 'old-secret',
             'name' => 'Old Name',
-            'redirect_uri' => 'http://old-redirect',
+            'redirect_uri' => 'https://old-redirect.example.com/cb',
             'is_confidential' => '1',
         ]);
 
@@ -391,7 +391,7 @@ class ManagementControllerTest extends TestCase
             ->identifier('old-client')
             ->clientSecret('old-secret')
             ->name('Old Name')
-            ->redirectUri('http://old-redirect')
+            ->redirectUri('https://old-redirect.example.com/cb')
             ->isConfidential(true)
             ->isDev(false)
             ->build();
@@ -401,7 +401,7 @@ class ManagementControllerTest extends TestCase
             'client_id' => 'old-client',
             'client_secret' => 'old-secret',
             'name' => 'Old Name',
-            'redirect_uri' => 'http://old-redirect',
+            'redirect_uri' => 'https://old-redirect.example.com/cb',
             'is_confidential' => '1',
             'iam_service' => 'Skbc',
             'iam_service_format' => '["Configuration","Kingdom"]',
@@ -424,7 +424,7 @@ class ManagementControllerTest extends TestCase
             ->identifier('old-client')
             ->clientSecret('old-secret')
             ->name('Old Name')
-            ->redirectUri('http://old-redirect')
+            ->redirectUri('https://old-redirect.example.com/cb')
             ->isConfidential(true)
             ->isDev(false)
             ->build();
@@ -434,7 +434,7 @@ class ManagementControllerTest extends TestCase
             'client_id' => 'old-client',
             'client_secret' => 'old-secret',
             'name' => 'Old Name',
-            'redirect_uri' => 'http://old-redirect',
+            'redirect_uri' => 'https://old-redirect.example.com/cb',
             'iam_service' => 'Skbc',
             'iam_service_format' => 'Configuration, Kingdom',
         ]);
@@ -454,7 +454,7 @@ class ManagementControllerTest extends TestCase
             'client_id' => 'old-client',
             'client_secret' => 'old-secret',
             'name' => 'Old Name',
-            'redirect_uri' => 'http://old-redirect',
+            'redirect_uri' => 'https://old-redirect.example.com/cb',
             'iam_service' => 'Skbc',
             'iam_service_format' => '["Configuration",""]',
         ]);
@@ -478,7 +478,7 @@ class ManagementControllerTest extends TestCase
             'client_id' => 'old-client',
             'client_secret' => 'old-secret',
             'name' => 'Old Name',
-            'redirect_uri' => 'http://old-redirect',
+            'redirect_uri' => 'https://old-redirect.example.com/cb',
             'iam_service' => 'Kingdom',
             'iam_service_format' => '["Configuration","Kingdom"]',
         ]);

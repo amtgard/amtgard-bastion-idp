@@ -317,7 +317,7 @@ class OAuthAuthorizePromptTest extends TestCase
         $result = $this->action->handle($request, (new ResponseFactory())->createResponse());
 
         $this->assertSame(301, $result->getStatusCode());
-        $this->assertStringContainsString('/oauth/approve?', $result->getHeaderLine('Location'));
+        $this->assertStringContainsString('/oauth/approve', $result->getHeaderLine('Location'));
         $this->assertStringNotContainsString('consent_required', $result->getHeaderLine('Location'));
         $this->assertTrue($this->store->hasAuthRequest());
     }
@@ -339,10 +339,13 @@ class OAuthAuthorizePromptTest extends TestCase
         $this->assertSame('login consent', $this->store->prompt());
     }
 
-    public function testPromptNoneWithApprovedSessionFlagCompletesAuthorization(): void
+    public function testPromptNoneWithBoundApprovalCompletesAuthorization(): void
     {
         $_SESSION['user_id'] = 'user-1';
-        $_SESSION['approved'] = true;
+        $_SESSION['approved_binding'] = [
+            'user_id' => 'user-1', 'client_id' => 'client-1',
+            'scopes' => [], 'redirect_uri' => 'http://test-redirect',
+        ];
         $client = $this->createMock(ClientEntityInterface::class);
         $client->method('getIdentifier')->willReturn('client-1');
         $user = $this->createMock(UserEntityInterface::class);

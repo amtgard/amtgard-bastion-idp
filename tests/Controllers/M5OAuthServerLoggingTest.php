@@ -164,7 +164,9 @@ final class M5OAuthServerLoggingTest extends TestCase
 
         $client = $this->createMock(ClientEntityInterface::class);
         $client->method('getIdentifier')->willReturn('client-1');
-        $authRequest = new M5TestAuthorizationRequest($client);
+        $user = $this->createMock(\League\OAuth2\Server\Entities\UserEntityInterface::class);
+        $user->method('getIdentifier')->willReturn('user-1');
+        $authRequest = new M5TestAuthorizationRequest($client, $user);
         $_SESSION['authRequest'] = serialize($authRequest);
         $_SESSION['user_id'] = 'user-1';
 

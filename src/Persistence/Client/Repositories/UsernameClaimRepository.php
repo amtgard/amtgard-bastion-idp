@@ -86,12 +86,30 @@ final class UsernameClaimRepository implements UsernameClaimRepositoryInterface
     }
 
     #[\Override]
+    public function deleteClaimIfOwned(string $username, ?string $userId, string $status): void
+    {
+        if ($userId === null) {
+            $this->execute(
+                'DELETE FROM username_claims WHERE username = :username '
+                . 'AND user_id IS NULL AND status = :status',
+                ['username' => $username, 'status' => $status],
+            );
+        } else {
+            $this->execute(
+                'DELETE FROM username_claims WHERE username = :username '
+                . 'AND user_id = :user_id AND status = :status',
+                ['username' => $username, 'user_id' => $userId, 'status' => $status],
+            );
+        }
+    }
+
+    #[\Override]
     public function tombstoneClaim(string $username, string $note, string $updatedAt): void
     {
         $this->execute(
             "UPDATE username_claims SET status = 'tombstoned', former_user_id = user_id, user_id = NULL, "
             . 'note = :note, updated_at = :updated_at '
-            . "WHERE username = :username AND status = 'claimed'",
+            . "WHERE username = :username AND status = 'claimed' AND user_id IS NOT NULL",
             ['username' => $username, 'note' => $note, 'updated_at' => $updatedAt],
         );
     }
@@ -102,7 +120,7 @@ final class UsernameClaimRepository implements UsernameClaimRepositoryInterface
         $this->execute(
             "UPDATE username_claims SET status = 'claimed', user_id = :user_id, former_user_id = NULL, "
             . 'updated_at = :updated_at '
-            . "WHERE username = :username AND status = 'tombstoned'",
+            . "WHERE username = :username AND status = 'tombstoned' AND former_user_id = :user_id",
             ['username' => $username, 'user_id' => $userId, 'updated_at' => $updatedAt],
         );
     }
@@ -114,6 +132,18 @@ final class UsernameClaimRepository implements UsernameClaimRepositoryInterface
             'UPDATE users SET username = :username WHERE user_id = :user_id',
             ['username' => $username, 'user_id' => $userId],
         );
+    }
+
+    #[\Override]
+    public function mirrorUsername(string $userId): ?string
+    {
+        $rows = $this->fetchRows(
+            'SELECT username FROM users WHERE user_id = :user_id LIMIT 1',
+            ['user_id' => $userId],
+            ['username'],
+        );
+
+        return isset($rows[0]['username']) ? (string) $rows[0]['username'] : null;
     }
 
     #[\Override]

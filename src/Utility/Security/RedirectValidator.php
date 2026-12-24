@@ -17,6 +17,15 @@ class RedirectValidator
             return false;
         }
 
+        // Backslash tricks (blocker 5): browsers treat /\evil.com
+        // and \/evil.com as protocol-relative //evil.com. Any
+        // backslash, whitespace, or control character anywhere in
+        // the target is rejected outright, never normalized.
+        if (str_contains($url, '\\')
+            || preg_match('/[\x00-\x20\x7f]/', $url) === 1) {
+            return false;
+        }
+
         if (str_starts_with($url, '//')) {
             return false;
         }
@@ -49,6 +58,39 @@ class RedirectValidator
         }
 
         return $url;
+    }
+
+    /**
+     * Registered OAuth client redirect URI (blocker 5): absolute
+     * https (http only for loopback dev), no backslash/control/
+     * whitespace, no userinfo, no fragment. League exact-matches
+     * the authorize redirect_uri against this list, so a backslash
+     * URI registered here would be browser-interpreted as a
+     * different host than the string that was matched.
+     */
+    public static function isValidClientRedirectUri(?string $url): bool
+    {
+        if ($url === null || $url === ''
+            || str_contains($url, '\\')
+            || preg_match('/[\x00-\x20\x7f]/', $url) === 1
+            || str_contains($url, '#')) {
+            return false;
+        }
+        $parts = parse_url($url);
+        if ($parts === false || isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        if ($host === '') {
+            return false;
+        }
+        if ($scheme === 'https') {
+            return true;
+        }
+
+        return $scheme === 'http'
+            && in_array($host, ['localhost', '127.0.0.1', '::1'], true);
     }
 
     /**

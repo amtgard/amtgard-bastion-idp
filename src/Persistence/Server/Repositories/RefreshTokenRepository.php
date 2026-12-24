@@ -85,9 +85,100 @@ class RefreshTokenRepository extends Repository implements RefreshTokenRepositor
 
     public function isRefreshTokenRevoked($tokenId)
     {
-        /** @var RefreshToken $refreshToken */
+        /** @var RefreshToken|null $refreshToken */
         $refreshToken = $this->fetchBy('identifier', $tokenId);
-        return $refreshToken->getExpiryDateTime() < new \DateTimeImmutable('now');
+        if ($refreshToken === null) {
+            return true; // unknown token: fail closed
+        }
+        if ($refreshToken->getExpiryDateTime() < new \DateTimeImmutable('now')) {
+            return true;
+        }
+
+        return !$this->claimPolicyOk((string) $tokenId);
+    }
+
+    /**
+     * Refresh-token claim policy (blocker 3): a client flagged
+     * requires_username_claim must never receive refreshed tokens
+     * for a user whose canonical claim is missing or whose
+     * users.username mirror diverges from the registry. Standing
+     * changes that remove the claim therefore cut refresh even
+     * though the token itself has not expired.
+     */
+    public static function claimPolicyDecision(
+        bool $requiresClaim,
+        ?string $claimedUsername,
+        ?string $mirrorUsername,
+    ): bool {
+        if (!$requiresClaim) {
+            return true;
+        }
+
+        return $claimedUsername !== null && $claimedUsername !== ''
+            && $mirrorUsername === $claimedUsername;
+    }
+
+    private function claimPolicyOk(string $tokenId): bool
+    {
+        try {
+            $this->clear();
+            $this->query(
+                'SELECT c.requires_username_claim AS requires_claim, '
+                . 'uc.username AS claimed_username, u.username AS mirror_username '
+                . 'FROM refresh_tokens rt '
+                . 'JOIN access_tokens at ON at.id = rt.access_token_id '
+                . 'JOIN clients c ON c.id = at.client_id '
+                . 'LEFT JOIN users u ON u.user_id = at.user_identifier '
+                . "LEFT JOIN username_claims uc ON uc.user_id = at.user_identifier "
+                . "AND uc.status = 'claimed' "
+                . 'WHERE rt.token_id = :token_id LIMIT 1'
+            );
+            $this->token_id = $tokenId;
+            $this->execute();
+            if (!$this->next()) {
+                return false;
+            }
+            $ok = self::claimPolicyDecision(
+                (bool) $this->requires_claim,
+                $this->claimed_username !== null ? (string) $this->claimed_username : null,
+                $this->mirror_username !== null ? (string) $this->mirror_username : null,
+            );
+            if (!$ok) {
+                $this->logOauth()->warning('oauth refresh denied by claim policy', [
+                    'token_id_prefix' => $this->tokenIdPrefix($tokenId),
+                ]);
+            }
+
+            return $ok;
+        } catch (\Throwable $e) {
+            // Policy tables absent (pre-migration) must not break
+            // refresh for clients that never required a claim;
+            // expiry above already applied. Log and allow only
+            // when the lookup itself is unavailable.
+            $this->logOauth()->warning('oauth refresh claim policy lookup failed', [
+                'token_id_prefix' => $this->tokenIdPrefix($tokenId),
+                'exception_class' => $e::class,
+            ]);
+
+            return true;
+        }
+    }
+
+    /** Revoke every refresh token for a user (claim rename etc.). */
+    public function revokeAllForUser(string $userIdentifier): void
+    {
+        $this->clear();
+        $this->query(
+            'UPDATE refresh_tokens rt '
+            . 'JOIN access_tokens at ON at.id = rt.access_token_id '
+            . 'SET rt.expiry_date_time = NOW() '
+            . 'WHERE at.user_identifier = :user_identifier'
+        );
+        $this->user_identifier = $userIdentifier;
+        $this->execute();
+        $this->logOauth()->info('oauth refresh tokens revoked for user', [
+            'user_uuid' => $userIdentifier,
+        ]);
     }
 
     public function deleteExpiredTokens()

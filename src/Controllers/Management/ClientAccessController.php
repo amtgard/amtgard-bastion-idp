@@ -10,6 +10,7 @@ use Amtgard\IdP\Persistence\Server\Repositories\ClientAccessRepository;
 use Amtgard\IdP\Persistence\Server\Repositories\ClientRepository;
 use Amtgard\IdP\Utility\Client\ClientIamAdminInput;
 use Amtgard\IdP\Utility\Security\CurrentUserResolverInterface;
+use Amtgard\IdP\Utility\Security\RedirectValidator;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Log\LoggerInterface;
@@ -92,7 +93,8 @@ class ClientAccessController
     private function applyGrantedFields(Client $client, array $data, ClientIamAdminInput $iamInput): void
     {
         $redirectUri = trim((string) ($data['redirect_uri'] ?? ''));
-        if ($redirectUri !== '') {
+        if ($redirectUri !== ''
+                && RedirectValidator::isValidClientRedirectUri($redirectUri)) {
             $client->setRedirectUri($redirectUri);
         }
         $client->setIamService($iamInput->iamService);

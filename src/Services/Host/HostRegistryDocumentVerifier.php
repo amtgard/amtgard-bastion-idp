@@ -187,6 +187,14 @@ final class HostRegistryDocumentVerifier
         if (!in_array($kid, $publishedKids, true)) {
             $this->reject('unknown_kid');
         }
+        // Strict header (blocker 7): no crit extensions we do not
+        // understand, no key-location headers that could redirect
+        // verification away from the pinned JWKS.
+        foreach (['crit', 'jku', 'x5u', 'x5c'] as $forbidden) {
+            if (array_key_exists($forbidden, $header)) {
+                $this->reject('unexpected_header_' . $forbidden);
+            }
+        }
     }
 
     /**
@@ -229,6 +237,7 @@ final class HostRegistryDocumentVerifier
         if (!is_array($hosts) || !array_is_list($hosts)) {
             $this->reject('invalid_hosts');
         }
+        $seenDomains = [];
         foreach ($hosts as $host) {
             if (!is_array($host)
                 || !is_string($host['domain'] ?? null)
@@ -238,6 +247,16 @@ final class HostRegistryDocumentVerifier
                 || !in_array($host['join_policy'] ?? null, HostRegistry::JOIN_POLICIES, true)
                 || !$this->validClientIds($host['client_ids'] ?? null)) {
                 $this->reject('invalid_host_entry');
+            }
+            $domain = HostRegistry::normalizeDomain($host['domain']);
+            if (isset($seenDomains[$domain])) {
+                $this->reject('duplicate_host_domain');
+            }
+            $seenDomains[$domain] = true;
+            if (in_array($host['status'], ['suspended', 'removed'], true)
+                    && (!is_string($host['status_reason'] ?? null)
+                        || trim($host['status_reason']) === '')) {
+                $this->reject('missing_status_reason');
             }
         }
     }

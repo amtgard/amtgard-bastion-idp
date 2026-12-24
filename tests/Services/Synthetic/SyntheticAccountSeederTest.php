@@ -80,6 +80,7 @@ final class SyntheticAccountSeederTest extends TestCase
         $this->usernames = $this->createMock(UsernameRegistry::class);
         $this->usernames->method('claimSynthetic')
             ->willReturn(new UsernameClaimResult(true, 'claimed', 'synthetic-gate'));
+        $this->usernames->method('syntheticClaimOwnedBy')->willReturn(true);
     }
 
     private function seeder(): SyntheticAccountSeeder
@@ -97,9 +98,9 @@ final class SyntheticAccountSeederTest extends TestCase
         $values = array_merge([
             'username' => 'synthetic-gate',
             'email' => 'synthetic@example.invalid',
-            'password' => 'gate-password',
+            'password' => 'gate-password-0123456789',
             'clientId' => 'synthetic_gate',
-            'clientSecret' => 'gateSecret123',
+            'clientSecret' => 'gateSecret0123456789ABCDEFGHIJ12',
             'redirectUri' => 'https://idp-dev.amtgard.com/synthetic-gate/callback',
         ], $overrides);
 
@@ -138,7 +139,7 @@ final class SyntheticAccountSeederTest extends TestCase
         $this->assertSame('created', $result->details['client']);
         $this->assertSame([[
             'identifier' => 'synthetic_gate',
-            'secret' => 'gateSecret123',
+            'secret' => 'gateSecret0123456789ABCDEFGHIJ12',
             'name' => 'Synthetic gate (dev only)',
             'redirect_uri' => 'https://idp-dev.amtgard.com/synthetic-gate/callback',
             'is_confidential' => true,
@@ -150,8 +151,8 @@ final class SyntheticAccountSeederTest extends TestCase
 
         // Secrets never leak into the result.
         $encoded = (string) json_encode($result->details);
-        $this->assertStringNotContainsString('gate-password', $encoded);
-        $this->assertStringNotContainsString('gateSecret123', $encoded);
+        $this->assertStringNotContainsString('gate-password-0123456789', $encoded);
+        $this->assertStringNotContainsString('gateSecret0123456789ABCDEFGHIJ12', $encoded);
     }
 
     public function testReseedUnchangedIsNoOpAndRotationUpdates(): void
@@ -160,7 +161,7 @@ final class SyntheticAccountSeederTest extends TestCase
         $this->store->passwordState = 'unchanged';
         $this->store->client = [
             'identifier' => 'synthetic_gate',
-            'secret' => 'gateSecret123',
+            'secret' => 'gateSecret0123456789ABCDEFGHIJ12',
             'name' => 'Synthetic gate (dev only)',
             'redirect_uri' => 'https://idp-dev.amtgard.com/synthetic-gate/callback',
             'is_confidential' => true,
@@ -171,6 +172,7 @@ final class SyntheticAccountSeederTest extends TestCase
         $usernames = $this->createMock(UsernameRegistry::class);
         $usernames->method('claimSynthetic')
             ->willReturn(new UsernameClaimResult(true, 'already_claimed', 'synthetic-gate'));
+        $usernames->method('syntheticClaimOwnedBy')->willReturn(true);
         $this->usernames = $usernames;
 
         $result = $this->seeder()->seed($this->config(), '1', 'https://idp-dev.amtgard.com');
@@ -184,7 +186,7 @@ final class SyntheticAccountSeederTest extends TestCase
         // Rotated secret + drifted flags converge via update.
         $this->store->passwordState = 'rotated';
         $rotated = $this->seeder()->seed(
-            $this->config(['clientSecret' => 'rotatedSecret456']),
+            $this->config(['clientSecret' => 'rotatedSecret0123456789ABCDEFGH34']),
             '1',
             'https://idp-dev.amtgard.com',
         );
@@ -216,9 +218,11 @@ final class SyntheticAccountSeederTest extends TestCase
     {
         $cases = [
             [['password' => ''], 'password_missing'],
+            [['password' => 'short-password'], 'password_too_short'],
+            [['clientSecret' => 'shortSecret123'], 'client_secret_too_short'],
             [['clientSecret' => ''], 'client_secret_missing'],
-            [['clientSecret' => 'has-dash'], 'client_secret_not_alphanumeric'],
-            [['clientSecret' => 'has space'], 'client_secret_not_alphanumeric'],
+            [['clientSecret' => 'has-dash-0123456789ABCDEFGHIJKLMNOPQR'], 'client_secret_not_alphanumeric'],
+            [['clientSecret' => 'has space 0123456789ABCDEFGHIJKLMNOPQR'], 'client_secret_not_alphanumeric'],
             [['username' => 'x'], 'username_invalid'],
             [['username' => 'bad.name'], 'username_invalid'],
             [['email' => 'synthetic@example.com'], 'email_not_synthetic'],
@@ -253,6 +257,40 @@ final class SyntheticAccountSeederTest extends TestCase
         $this->assertSame(0, $this->store->passwordWrites);
         $this->assertSame([], $this->store->savedClients);
         $this->assertDecisionLogged('security', 'policy_claims_present');
+    }
+
+    public function testExistingRealUserAndClientRefused(): void
+    {
+        // Existing user without a synthetic claim: never reset
+        // their password or claim for them (blocker 4).
+        $this->store->user = ['db_id' => 7, 'uuid' => 'real-user-uuid'];
+        $usernames = $this->createMock(UsernameRegistry::class);
+        $usernames->method('syntheticClaimOwnedBy')->willReturn(false);
+        $usernames->expects($this->never())->method('claimSynthetic');
+        $this->usernames = $usernames;
+        $result = $this->seeder()->seed($this->config(), '1', 'https://idp-dev.amtgard.com');
+        $this->assertFalse($result->ok);
+        $this->assertSame('existing_user_not_synthetic', $result->reason);
+        $this->assertSame(0, $this->store->passwordWrites);
+        $this->assertDecisionLogged('security', 'existing_user_not_synthetic');
+
+        // Existing non-synthetic client: never rotate its secret.
+        $this->store->user = null;
+        $this->store->client = [
+            'identifier' => 'synthetic_gate', 'secret' => 'realSecret',
+            'name' => 'Real client', 'redirect_uri' => 'https://example.org/cb',
+            'is_confidential' => true, 'is_dev' => false,
+            'requires_username_claim' => false, 'iam_service' => null,
+        ];
+        $usernames2 = $this->createMock(UsernameRegistry::class);
+        $usernames2->method('claimSynthetic')
+            ->willReturn(new UsernameClaimResult(true, 'claimed', 'synthetic-gate'));
+        $this->usernames = $usernames2;
+        $result = $this->seeder()->seed($this->config(), '1', 'https://idp-dev.amtgard.com');
+        $this->assertFalse($result->ok);
+        $this->assertSame('existing_client_not_synthetic', $result->reason);
+        $this->assertSame([], $this->store->savedClients);
+        $this->assertDecisionLogged('security', 'existing_client_not_synthetic');
     }
 
     public function testUsernameOwnedByAnotherRefuses(): void

@@ -153,13 +153,13 @@ final class UsernameClaimRepositoryTest extends TestCase
         $this->assertSame('DELETE FROM username_claims WHERE username = :username', $this->executions[0]['sql']);
         $this->assertSame(
             "UPDATE username_claims SET status = 'tombstoned', former_user_id = user_id, user_id = NULL, "
-            . "note = :note, updated_at = :updated_at WHERE username = :username AND status = 'claimed'",
+            . "note = :note, updated_at = :updated_at WHERE username = :username AND status = 'claimed' AND user_id IS NOT NULL",
             $this->executions[1]['sql'],
         );
         $this->assertSame('reason', $this->executions[1]['params']['note']);
         $this->assertSame(
             "UPDATE username_claims SET status = 'claimed', user_id = :user_id, former_user_id = NULL, "
-            . "updated_at = :updated_at WHERE username = :username AND status = 'tombstoned'",
+            . "updated_at = :updated_at WHERE username = :username AND status = 'tombstoned' AND former_user_id = :user_id",
             $this->executions[2]['sql'],
         );
         $this->assertSame('UPDATE users SET username = :username WHERE user_id = :user_id', $this->executions[3]['sql']);

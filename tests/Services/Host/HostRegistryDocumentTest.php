@@ -363,6 +363,34 @@ final class HostRegistryDocumentTest extends TestCase
         $this->assertRejected($hs256, 'unexpected_alg');
     }
 
+    public function testStrictHeaderAndHostEntryRejections(): void
+    {
+        // crit / key-location headers are never accepted.
+        foreach (['crit' => ['exp'], 'jku' => 'https://evil.example.org/jwks', 'x5u' => 'https://evil.example.org/cert'] as $name => $value) {
+            $jws = $this->sign($this->payload(), null, [
+                'typ' => HostRegistryDocument::TYPE, $name => $value,
+            ]);
+            $this->assertRejected($jws, 'unexpected_header_' . $name);
+        }
+        // Duplicate host domains.
+        $host = [
+            'domain' => 'rhorho.example.org', 'environment' => 'prod',
+            'status' => 'active', 'join_policy' => 'open', 'client_ids' => [],
+        ];
+        $this->assertRejected(
+            $this->sign($this->payload(['hosts' => [$host, $host]])),
+            'duplicate_host_domain',
+        );
+        // Suspended/removed without status_reason.
+        foreach (['suspended', 'removed'] as $status) {
+            $entry = array_merge($host, ['status' => $status]);
+            $this->assertRejected(
+                $this->sign($this->payload(['hosts' => [$entry]])),
+                'missing_status_reason',
+            );
+        }
+    }
+
     public function testPayloadRejections(): void
     {
         $now = time();

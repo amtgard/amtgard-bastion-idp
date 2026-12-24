@@ -28,7 +28,22 @@ final class Rs256AuthorizationJwtValidator implements AuthorizationJwtValidator
     public function validateJwtSignature(string $putativeJwt, ?LoggerInterface $logger = null): ?string
     {
         try {
-            FirebaseJwt::decode($putativeJwt, new Key($this->publicKeyPem, 'RS256'));
+            // Typ/aud strictness (blocker 7): registry documents
+            // are not authorization JWTs, whatever the signature.
+            $parts = explode('.', trim($putativeJwt));
+            $header = count($parts) === 3
+                ? json_decode((string) base64_decode(strtr($parts[0], '-_', '+/'), true), true)
+                : null;
+            $typ = is_array($header) ? ($header['typ'] ?? null) : null;
+            if ($typ !== null && !in_array($typ, ['JWT', 'at+jwt'], true)) {
+                return null;
+            }
+            $claims = FirebaseJwt::decode($putativeJwt, new Key($this->publicKeyPem, 'RS256'));
+            $aud = $claims->aud ?? null;
+            $audiences = is_array($aud) ? $aud : [$aud];
+            if (in_array('amtgard-host-registry', $audiences, true)) {
+                return null;
+            }
         } catch (\Throwable $e) {
             $logger?->debug('jwt signature validation failed', [
                 'reason' => $e->getMessage(),

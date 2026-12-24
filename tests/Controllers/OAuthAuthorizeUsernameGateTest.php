@@ -121,11 +121,14 @@ final class OAuthAuthorizeUsernameGateTest extends TestCase
         $claimed = 'ada-lovelace';
         $resumed = $this->handle([]);
         $this->assertSame(301, $resumed->getStatusCode());
-        $this->assertStringStartsWith('/oauth/approve?', $resumed->getHeaderLine('Location'));
+        $this->assertStringStartsWith('/oauth/approve', $resumed->getHeaderLine('Location'));
         $this->assertGateLogged('claimed', Level::Debug);
 
-        // Approve POST marks approval and returns to /oauth/authorize.
-        $this->store->markApproved();
+        // Approve POST marks bound approval and returns to /oauth/authorize.
+        $_SESSION['approved_binding'] = [
+            'user_id' => 'user-uuid-1', 'client_id' => 'gated-client',
+            'scopes' => [], 'redirect_uri' => 'http://test-redirect',
+        ];
         $final = $this->handle([]);
         $this->assertSame(302, $final->getStatusCode());
         $this->assertSame(
@@ -137,7 +140,10 @@ final class OAuthAuthorizeUsernameGateTest extends TestCase
 
     public function testGatedClientPassesClaimedUserToFinalizeWhenApproved(): void
     {
-        $_SESSION['approved'] = true;
+        $_SESSION['approved_binding'] = [
+            'user_id' => 'user-uuid-1', 'client_id' => 'gated-client',
+            'scopes' => [], 'redirect_uri' => 'http://test-redirect',
+        ];
         $this->expectValidatedRequest();
         $this->clientRecordRequiresClaim(true);
         $this->usernameRegistry->method('claimedUsernameFor')->willReturn('ada-lovelace');
@@ -161,7 +167,7 @@ final class OAuthAuthorizeUsernameGateTest extends TestCase
         $result = $this->handle([]);
 
         $this->assertSame(301, $result->getStatusCode());
-        $this->assertStringStartsWith('/oauth/approve?', $result->getHeaderLine('Location'));
+        $this->assertStringStartsWith('/oauth/approve', $result->getHeaderLine('Location'));
         $this->assertGateLogged('not_required', Level::Debug);
     }
 
@@ -229,7 +235,7 @@ final class OAuthAuthorizeUsernameGateTest extends TestCase
         $result = $this->handle([]);
 
         $this->assertSame(301, $result->getStatusCode());
-        $this->assertStringStartsWith('/oauth/approve?', $result->getHeaderLine('Location'));
+        $this->assertStringStartsWith('/oauth/approve', $result->getHeaderLine('Location'));
         $this->assertGateLogged('client_record_missing', Level::Warning);
     }
 

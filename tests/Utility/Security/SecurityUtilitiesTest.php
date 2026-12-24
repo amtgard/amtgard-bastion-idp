@@ -103,6 +103,29 @@ class SecurityUtilitiesTest extends TestCase
         $this->assertFalse(RedirectValidator::isSafe('mailto:user@example.com'));
     }
 
+    public function testRedirectValidatorRejectsBackslashTricks(): void
+    {
+        // Browsers treat /\evil.com as //evil.com (blocker 5).
+        $this->assertFalse(RedirectValidator::isSafe('/\\evil.com'));
+        $this->assertFalse(RedirectValidator::isSafe('https://idp.example.com\\@evil.com'));
+        $this->assertFalse(RedirectValidator::isSafe("/oauth/authorize\n"));
+        $this->assertSame('/', RedirectValidator::sanitize('/\\evil.com', '/'));
+    }
+
+    public function testClientRedirectUriValidation(): void
+    {
+        $this->assertTrue(RedirectValidator::isValidClientRedirectUri('https://rhorho.net/auth/amtgard'));
+        $this->assertTrue(RedirectValidator::isValidClientRedirectUri('http://localhost:8080/cb'));
+        $this->assertTrue(RedirectValidator::isValidClientRedirectUri('http://127.0.0.1/cb'));
+        $this->assertFalse(RedirectValidator::isValidClientRedirectUri('http://example.com/cb'));
+        $this->assertFalse(RedirectValidator::isValidClientRedirectUri('https://example.com\\@evil.com/cb'));
+        $this->assertFalse(RedirectValidator::isValidClientRedirectUri('https://user@example.com/cb'));
+        $this->assertFalse(RedirectValidator::isValidClientRedirectUri('https://example.com/cb#frag'));
+        $this->assertFalse(RedirectValidator::isValidClientRedirectUri('/relative/cb'));
+        $this->assertFalse(RedirectValidator::isValidClientRedirectUri('custom://cb'));
+        $this->assertFalse(RedirectValidator::isValidClientRedirectUri(null));
+    }
+
     public function testRedirectValidatorAllowsHostCaseInsensitively(): void
     {
         $this->assertTrue(RedirectValidator::isSafe('https://IDP.EXAMPLE.COM/profile'));
@@ -170,9 +193,11 @@ class SecurityUtilitiesTest extends TestCase
     {
         $html = ScriptAlertResponse::alertAndRedirect('ok', '/path" onclick="alert(1)');
 
+        // Whitespace/quote-bearing redirect targets are now
+        // rejected outright (blocker 5) and fall back to login.
         ScriptAlertResponseAssert::assertRedirectTo(
             $html,
-            '/path" onclick="alert(1)?error=ok'
+            '/auth/login?error=ok'
         );
     }
 

@@ -95,6 +95,17 @@ final class HostRegistry
             return new HostMutationResult(false, (string) $error, null, $this->hosts->currentSerial());
         }
 
+        if ($row['status'] !== 'pending'
+                && ($row['status_reason'] === null || $row['status_reason'] === '')) {
+            $this->logDecision('create', 'status_reason_required', [
+                'domain' => $row['domain'],
+                'to_status' => $row['status'],
+                'actor_uuid' => $actorUserId,
+            ]);
+
+            return new HostMutationResult(false, 'status_reason_required', null, $this->hosts->currentSerial());
+        }
+
         if ($this->hosts->findByDomain($row['domain']) !== null) {
             $this->logDecision('create', 'domain_taken', [
                 'domain' => $row['domain'],
@@ -124,6 +135,7 @@ final class HostRegistry
         $this->auditBestEffort($actorUserId, 'host_created', $row['domain'], [
             'environment' => $row['environment'],
             'status' => $row['status'],
+            'status_reason' => $row['status_reason'],
             'join_policy' => $row['join_policy'],
             'serial' => $serial,
         ]);

@@ -35,6 +35,14 @@ interface UsernameClaimRepositoryInterface
 
     public function deleteClaim(string $username): void;
 
+    /**
+     * Compensation delete with owner/status predicates (blocker 6):
+     * removes the row only if it is still exactly the row the
+     * caller created/owns, never a row another user claimed in
+     * the meantime. $userId null matches a NULL owner (reserved).
+     */
+    public function deleteClaimIfOwned(string $username, ?string $userId, string $status): void;
+
     /** claimed -> tombstoned, moving user_id into former_user_id. */
     public function tombstoneClaim(string $username, string $note, string $updatedAt): void;
 
@@ -43,6 +51,9 @@ interface UsernameClaimRepositoryInterface
 
     /** Write the denormalized mirror; empty string clears it. */
     public function updateMirror(string $userId, string $username): void;
+
+    /** Read the mirror back so callers can verify the write landed. */
+    public function mirrorUsername(string $userId): ?string;
 
     /**
      * @return list<array<string, string|null>>

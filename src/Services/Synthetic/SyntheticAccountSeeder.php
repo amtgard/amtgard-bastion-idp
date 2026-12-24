@@ -57,6 +57,28 @@ final class SyntheticAccountSeeder
         if ($existing === null) {
             $existing = $this->store->createUser($config->email, 'Synthetic', 'Gate');
             $userState = 'created';
+        } elseif (!$this->usernames->syntheticClaimOwnedBy($existing['uuid'], $username)) {
+            // Refuse existing non-synthetic user (blocker 4): never
+            // converge/password-reset an account the seed did not
+            // create, however synthetic its email looks.
+            return $this->refuse('existing_user_not_synthetic', [
+                'host' => $decision->host,
+                'username' => $username,
+            ]);
+        }
+
+        $existingClient = $this->store->findClient($config->clientId);
+        if ($existingClient !== null
+                && (($existingClient['name'] ?? null) !== SyntheticSeedConfig::CLIENT_NAME
+                    || ($existingClient['is_dev'] ?? false) !== true
+                    || ($existingClient['requires_username_claim'] ?? false) !== true
+                    || ($existingClient['iam_service'] ?? null) !== null)) {
+            // Refuse existing non-synthetic client: never rotate
+            // another client's secret or redirect URI.
+            return $this->refuse('existing_client_not_synthetic', [
+                'host' => $decision->host,
+                'client_id' => $config->clientId,
+            ]);
         }
 
         if ($this->store->countPolicyClaims($existing['db_id']) > 0) {
@@ -100,8 +122,20 @@ final class SyntheticAccountSeeder
         if ($config->password === '') {
             return 'password_missing';
         }
+        // Sufficient entropy floors (blocker 4): the synthetic
+        // account is a real local-login user on gamma, so its
+        // password/secret must not be guessable placeholders.
+        if (strlen($config->password) < 16) {
+            return 'password_too_short';
+        }
         if ($config->clientSecret === '') {
             return 'client_secret_missing';
+        }
+        if (strlen($config->clientSecret) < 32) {
+            return 'client_secret_too_short';
+        }
+        if (hash_equals($config->password, $config->clientSecret)) {
+            return 'password_equals_client_secret';
         }
         // League does not urldecode Basic credentials, so client
         // secrets must stay alphanumeric-only (design §1).
@@ -117,10 +151,8 @@ final class SyntheticAccountSeeder
         if (preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $config->clientId) !== 1) {
             return 'client_id_invalid';
         }
-        $redirectScheme = parse_url($config->redirectUri, PHP_URL_SCHEME);
-        $redirectHost = parse_url($config->redirectUri, PHP_URL_HOST);
-        if (!in_array($redirectScheme, ['http', 'https'], true)
-            || !is_string($redirectHost) || $redirectHost === '') {
+        if (!\Amtgard\IdP\Utility\Security\RedirectValidator::isValidClientRedirectUri(
+                $config->redirectUri)) {
             return 'redirect_uri_invalid';
         }
 

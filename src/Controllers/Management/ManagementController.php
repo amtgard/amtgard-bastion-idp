@@ -16,6 +16,7 @@ use Amtgard\IdP\Services\OrkLinkTokenService;
 use Amtgard\IdP\Utility\Client\ClientIamAdminInput;
 use Amtgard\IdP\Utility\JsonResponseBody;
 use Amtgard\IdP\Utility\Log\IdpLogging;
+use Amtgard\IdP\Utility\Security\RedirectValidator;
 use League\OAuth2\Server\Repositories\AccessTokenRepositoryInterface;
 use League\OAuth2\Server\Repositories\AuthCodeRepositoryInterface;
 use League\OAuth2\Server\Repositories\ClientRepositoryInterface;
@@ -118,6 +119,11 @@ class ManagementController
         if ($iamInput instanceof Response) {
             return $iamInput;
         }
+        if (!RedirectValidator::isValidClientRedirectUri(
+                is_string($data['redirect_uri'] ?? null) ? trim($data['redirect_uri']) : null)) {
+            return $response->withHeader('Location', '/management/clients?error=redirect_uri')
+                ->withStatus(302);
+        }
 
         $client = Client::builder()
             ->identifier($data['client_id'])
@@ -151,6 +157,11 @@ class ManagementController
         $iamInput = $this->iamInputFromForm($data, $response);
         if ($iamInput instanceof Response) {
             return $iamInput;
+        }
+        if (!RedirectValidator::isValidClientRedirectUri(
+                is_string($data['redirect_uri'] ?? null) ? trim($data['redirect_uri']) : null)) {
+            return $response->withHeader('Location', '/management/clients?error=redirect_uri')
+                ->withStatus(302);
         }
 
         $client = $this->clientRepository->fetch($id);

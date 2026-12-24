@@ -243,6 +243,26 @@ final class HostRegistryTest extends TestCase
         $this->assertDecisionLogged('create', 'domain_taken_conflict');
     }
 
+    public function testCreateNonPendingRequiresStatusReason(): void
+    {
+        $refused = $this->registry->create('admin-1', $this->input([
+            'status' => 'active',
+            'status_reason' => '',
+        ]));
+        $this->assertFalse($refused->ok);
+        $this->assertSame('status_reason_required', $refused->reason);
+        $this->assertDecisionLogged('create', 'status_reason_required');
+
+        $created = $this->registry->create('admin-1', $this->input([
+            'status' => 'active',
+            'status_reason' => 'admitted after review',
+        ]));
+        $this->assertTrue($created->ok);
+        $audit = $this->repo->audits[0];
+        $this->assertSame('host_created', $audit['action']);
+        $this->assertSame('admitted after review', $audit['details']['status_reason']);
+    }
+
     public function testUpdateStatusTransitionRequiresReasonAndBumpsSerial(): void
     {
         $created = $this->registry->create('admin-1', $this->input());

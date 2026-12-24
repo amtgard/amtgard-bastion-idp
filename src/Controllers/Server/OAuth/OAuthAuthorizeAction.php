@@ -86,6 +86,29 @@ final class OAuthAuthorizeAction
                 'has_stored_request' => $hasStoredRequest,
             ]);
 
+            // Session user == request user (blocker 2): a session
+            // switch mid-flow rebinds the stored request to the
+            // session user and drops any consent recorded for the
+            // previous user; claim/consent gates then re-run.
+            $sessionUserId = $this->authRequestStore->sessionUserId();
+            $requestUserId = $authRequest->getUser()?->getIdentifier();
+            if ($sessionUserId !== null && $requestUserId !== null
+                    && (string) $requestUserId !== $sessionUserId) {
+                $this->authRequestStore->clearApproval();
+                $sessionUser = $this->userRepository->getUserEntityById($sessionUserId);
+                if ($sessionUser === null) {
+                    $this->authRequestStore->clearSessionUserId();
+
+                    return $this->authenticateUser($authRequest, $response);
+                }
+                $authRequest->setUser($sessionUser);
+                $this->authRequestStore->store($authRequest);
+                $this->idpLogging->oauth()->warning('oauth authorize session user mismatch', [
+                    'client_id' => $clientId,
+                    'outcome' => 'rebind_to_session_user',
+                ]);
+            }
+
             if (!$this->userIsAuthenticated($authRequest)) {
                 $sessionUserId = $this->authRequestStore->sessionUserId();
                 if ($sessionUserId !== null) {
@@ -261,7 +284,11 @@ final class OAuthAuthorizeAction
 
     private function userIsAuthenticated(AuthorizationRequest $authRequest): bool
     {
-        return $this->authRequestStore->sessionUserId() !== null && !is_null($authRequest->getUser());
+        $sessionUserId = $this->authRequestStore->sessionUserId();
+        $requestUserId = $authRequest->getUser()?->getIdentifier();
+
+        return $sessionUserId !== null && $requestUserId !== null
+            && (string) $requestUserId === $sessionUserId;
     }
 
     private function authenticateUser(AuthorizationRequest $authRequest, Response $response): Response
@@ -385,7 +412,8 @@ final class OAuthAuthorizeAction
         ?AuthorizationRequest $authRequest = null,
         ?Client $clientEntity = null
     ): bool {
-        if ($this->authRequestStore->isApproved()) {
+        if ($authRequest !== null && $this->authRequestStore->isApprovedForRequest(
+                $authRequest, $this->authRequestStore->sessionUserId())) {
             $this->logApprovalCheck($authRequest, true);
 
             return true;
@@ -394,7 +422,7 @@ final class OAuthAuthorizeAction
         $approved = false;
         if ($authRequest && $authRequest->getUser() && $clientEntity) {
             $approved = $this->userClientAuthorizationRepository->hasAuthorization(
-                $authRequest->getUser()->getIdentifier(),
+                (string) $this->authRequestStore->sessionUserId(),
                 $clientEntity->getId()
             );
         }
@@ -435,16 +463,7 @@ final class OAuthAuthorizeAction
 
         return $response
             ->withStatus(301)
-            ->withHeader(
-                'Location',
-                '/oauth/approve?scope=' . urlencode(implode(
-                    ',',
-                    array_map(
-                        fn ($scope) => $scope->getIdentifier(),
-                        $authRequest->getScopes()
-                    )
-                )) . '&callback=/oauth/authorize&client_id=' . $authRequest->getClient()->getIdentifier()
-            );
+            ->withHeader('Location', '/oauth/approve');
     }
 
     private function finalizeAuthorization(AuthorizationRequest $authRequest, Response $response): Response
@@ -464,7 +483,7 @@ final class OAuthAuthorizeAction
 
         // Tombstone before clearing (design §6): duplicate resumes after
         // this point are already-approved replays, not grant errors.
-        $this->authRequestStore->markCompleted(is_string($clientId) ? $clientId : null);
+        $this->authRequestStore->markCompleted(is_string($clientId) ? $clientId : null, null, $userUuid);
         $this->authRequestStore->clearAuthorizationState();
 
         return $response;

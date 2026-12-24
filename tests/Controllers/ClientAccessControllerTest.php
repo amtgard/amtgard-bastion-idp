@@ -205,7 +205,7 @@ class ClientAccessControllerTest extends TestCase
             ->identifier('app')
             ->clientSecret('secret')
             ->name('App')
-            ->redirectUri('http://old')
+            ->redirectUri('https://old.example.com/cb')
             ->isConfidential(true)
             ->isDev(false)
             ->requiresUsernameClaim(true)
@@ -216,7 +216,7 @@ class ClientAccessControllerTest extends TestCase
         $this->clientRepository->expects($this->once())->method('fetch')->with(9)->willReturn($client);
         $this->clientAccessRepository->expects($this->once())->method('hasAccess')->with(9, 3)->willReturn(true);
         $this->request->method('getParsedBody')->willReturn([
-            'redirect_uri' => 'http://new',
+            'redirect_uri' => 'https://new.example.com/cb',
             'name' => 'Hacked',
             'client_secret' => 'stolen',
             'iam_service' => ' Skbc ',
@@ -229,7 +229,7 @@ class ClientAccessControllerTest extends TestCase
 
         $this->controller->updateRedirect($this->request, $this->response, 9);
 
-        $this->assertSame('http://new', $client->getRedirectUri());
+        $this->assertSame('https://new.example.com/cb', $client->getRedirectUri());
         $this->assertSame('App', $client->getName());
         $this->assertSame('secret', $client->getClientSecret());
         $this->assertSame('Skbc', $client->getIamService());
@@ -241,7 +241,7 @@ class ClientAccessControllerTest extends TestCase
     {
         $client = Client::builder()
             ->identifier('app')
-            ->redirectUri('http://old')
+            ->redirectUri('https://old.example.com/cb')
             ->iamService(null)
             ->build();
 
@@ -255,7 +255,7 @@ class ClientAccessControllerTest extends TestCase
 
         $this->controller->updateRedirect($this->request, $this->response, 9);
 
-        $this->assertSame('http://old', $client->getRedirectUri());
+        $this->assertSame('https://old.example.com/cb', $client->getRedirectUri());
         $this->assertSame('Skbc', $client->getIamService());
         $this->assertSame('["Configuration","Park"]', $client->getIamServiceFormat());
     }
@@ -264,7 +264,7 @@ class ClientAccessControllerTest extends TestCase
     {
         $client = Client::builder()
             ->identifier('app')
-            ->redirectUri('http://old')
+            ->redirectUri('https://old.example.com/cb')
             ->iamService('OldService')
             ->iamServiceFormat('["Configuration"]')
             ->build();
@@ -272,7 +272,7 @@ class ClientAccessControllerTest extends TestCase
         $this->clientRepository->method('fetch')->willReturn($client);
         $this->clientAccessRepository->method('hasAccess')->willReturn(true);
         $this->request->method('getParsedBody')->willReturn([
-            'redirect_uri' => 'http://old',
+            'redirect_uri' => 'https://old.example.com/cb',
             'iam_service' => '',
             'iam_service_format' => '',
         ]);
@@ -285,10 +285,10 @@ class ClientAccessControllerTest extends TestCase
 
     public function testUpdateRedirectRejectsUsersWithoutAccess(): void
     {
-        $client = Client::builder()->identifier('app')->redirectUri('http://old')->build();
+        $client = Client::builder()->identifier('app')->redirectUri('https://old.example.com/cb')->build();
         $this->clientRepository->method('fetch')->willReturn($client);
         $this->clientAccessRepository->method('hasAccess')->willReturn(false);
-        $this->request->method('getParsedBody')->willReturn(['redirect_uri' => 'http://new']);
+        $this->request->method('getParsedBody')->willReturn(['redirect_uri' => 'https://new.example.com/cb']);
         $this->response->expects($this->once())
             ->method('withHeader')
             ->with('Location', '/resources/profile')
@@ -296,14 +296,14 @@ class ClientAccessControllerTest extends TestCase
 
         $this->controller->updateRedirect($this->request, $this->response, 9);
 
-        $this->assertSame('http://old', $client->getRedirectUri());
+        $this->assertSame('https://old.example.com/cb', $client->getRedirectUri());
     }
 
     public function testUpdateRedirectRejectsMissingClient(): void
     {
         $this->clientRepository->method('fetch')->willReturn(null);
         $this->clientAccessRepository->expects($this->never())->method('hasAccess');
-        $this->request->method('getParsedBody')->willReturn(['redirect_uri' => 'http://new']);
+        $this->request->method('getParsedBody')->willReturn(['redirect_uri' => 'https://new.example.com/cb']);
         $this->response->expects($this->once())
             ->method('withHeader')
             ->with('Location', '/resources/profile')
@@ -314,11 +314,11 @@ class ClientAccessControllerTest extends TestCase
 
     public function testUpdateRedirectRedirectsWhenIamFormatIsInvalid(): void
     {
-        $client = Client::builder()->identifier('app')->redirectUri('http://old')->build();
+        $client = Client::builder()->identifier('app')->redirectUri('https://old.example.com/cb')->build();
         $this->clientRepository->method('fetch')->willReturn($client);
         $this->clientAccessRepository->method('hasAccess')->willReturn(true);
         $this->request->method('getParsedBody')->willReturn([
-            'redirect_uri' => 'http://new',
+            'redirect_uri' => 'https://new.example.com/cb',
             'iam_service' => 'Skbc',
             'iam_service_format' => '["Configuration",""]',
         ]);
@@ -329,16 +329,16 @@ class ClientAccessControllerTest extends TestCase
 
         $this->controller->updateRedirect($this->request, $this->response, 9);
 
-        $this->assertSame('http://old', $client->getRedirectUri());
+        $this->assertSame('https://old.example.com/cb', $client->getRedirectUri());
     }
 
     public function testUpdateRedirectRedirectsWhenIamNamespaceIsInvalid(): void
     {
-        $client = Client::builder()->identifier('app')->redirectUri('http://old')->build();
+        $client = Client::builder()->identifier('app')->redirectUri('https://old.example.com/cb')->build();
         $this->clientRepository->method('fetch')->willReturn($client);
         $this->clientAccessRepository->method('hasAccess')->willReturn(true);
         $this->request->method('getParsedBody')->willReturn([
-            'redirect_uri' => 'http://new',
+            'redirect_uri' => 'https://new.example.com/cb',
             'iam_service' => 'Kingdom',
             'iam_service_format' => '["Configuration","Kingdom"]',
         ]);
@@ -349,15 +349,15 @@ class ClientAccessControllerTest extends TestCase
 
         $this->controller->updateRedirect($this->request, $this->response, 9);
 
-        $this->assertSame('http://old', $client->getRedirectUri());
+        $this->assertSame('https://old.example.com/cb', $client->getRedirectUri());
     }
 
     public function testUpdateRedirectLogsWhenAccessDenied(): void
     {
-        $client = Client::builder()->identifier('app')->redirectUri('http://old')->build();
+        $client = Client::builder()->identifier('app')->redirectUri('https://old.example.com/cb')->build();
         $this->clientRepository->method('fetch')->willReturn($client);
         $this->clientAccessRepository->method('hasAccess')->willReturn(false);
-        $this->request->method('getParsedBody')->willReturn(['redirect_uri' => 'http://new']);
+        $this->request->method('getParsedBody')->willReturn(['redirect_uri' => 'https://new.example.com/cb']);
         $this->logger->expects($this->once())
             ->method('info')
             ->with('operator client update rejected', [
@@ -370,7 +370,7 @@ class ClientAccessControllerTest extends TestCase
 
     public function testUpdateRedirectLogsWhenIamFormatIsRejected(): void
     {
-        $client = Client::builder()->identifier('app')->redirectUri('http://old')->build();
+        $client = Client::builder()->identifier('app')->redirectUri('https://old.example.com/cb')->build();
         $this->clientRepository->method('fetch')->willReturn($client);
         $this->clientAccessRepository->method('hasAccess')->willReturn(true);
         $this->request->method('getParsedBody')->willReturn([
@@ -389,7 +389,7 @@ class ClientAccessControllerTest extends TestCase
 
     public function testUpdateRedirectLogsWhenIamNamespaceIsRejected(): void
     {
-        $client = Client::builder()->identifier('app')->redirectUri('http://old')->build();
+        $client = Client::builder()->identifier('app')->redirectUri('https://old.example.com/cb')->build();
         $this->clientRepository->method('fetch')->willReturn($client);
         $this->clientAccessRepository->method('hasAccess')->willReturn(true);
         $this->request->method('getParsedBody')->willReturn([
@@ -409,12 +409,12 @@ class ClientAccessControllerTest extends TestCase
     {
         $client = Client::builder()
             ->identifier('app')
-            ->redirectUri('http://old')
+            ->redirectUri('https://old.example.com/cb')
             ->build();
         $this->clientRepository->method('fetch')->willReturn($client);
         $this->clientAccessRepository->method('hasAccess')->willReturn(true);
         $this->request->method('getParsedBody')->willReturn([
-            'redirect_uri' => 'http://new',
+            'redirect_uri' => 'https://new.example.com/cb',
             'iam_service' => 'Skbc',
         ]);
         $this->logger->expects($this->once())
@@ -431,13 +431,13 @@ class ClientAccessControllerTest extends TestCase
     {
         $client = Client::builder()
             ->identifier('app')
-            ->redirectUri('http://old')
+            ->redirectUri('https://old.example.com/cb')
             ->iamService('OldService')
             ->build();
         $this->clientRepository->method('fetch')->willReturn($client);
         $this->clientAccessRepository->method('hasAccess')->willReturn(true);
         $this->request->method('getParsedBody')->willReturn([
-            'redirect_uri' => 'http://old',
+            'redirect_uri' => 'https://old.example.com/cb',
             'iam_service' => '',
         ]);
         $this->logger->expects($this->once())

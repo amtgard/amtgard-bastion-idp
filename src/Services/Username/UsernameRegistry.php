@@ -48,10 +48,20 @@ final class UsernameRegistry
         'room',
     ];
 
+    /** @var null|callable(string): void */
+    private $refreshTokenRevoker;
+
+    /**
+     * @param null|callable(string): void $refreshTokenRevoker
+     *        revokes the user's refresh tokens after an admin
+     *        rename (blocker 3); optional for unit construction.
+     */
     public function __construct(
         private readonly UsernameClaimRepositoryInterface $claims,
         private readonly IdpLogging $logging,
+        ?callable $refreshTokenRevoker = null,
     ) {
+        $this->refreshTokenRevoker = $refreshTokenRevoker;
     }
 
     public static function normalize(string $raw): string
@@ -126,6 +136,21 @@ final class UsernameRegistry
         return $this->claimWithSource($userId, $raw, 'synthetic', 'Synthetic gate account (M7)');
     }
 
+    /**
+     * True only when this user already owns $raw via a synthetic
+     * seed claim. The seeder uses it to refuse converging (and
+     * password-resetting) a pre-existing non-synthetic account
+     * that happens to share the synthetic email/username.
+     */
+    public function syntheticClaimOwnedBy(string $userId, string $raw): bool
+    {
+        $row = $this->claims->findClaimedByUserId($userId);
+
+        return $row !== null
+            && ($row['username'] ?? null) === self::normalize($raw)
+            && ($row['source'] ?? null) === 'synthetic';
+    }
+
     private function claimWithSource(
         string $userId,
         string $raw,
@@ -163,6 +188,9 @@ final class UsernameRegistry
 
         try {
             $this->claims->updateMirror($userId, $username);
+            if ($this->claims->mirrorUsername($userId) !== $username) {
+                throw new \RuntimeException('mirror_write_not_visible');
+            }
         } catch (Throwable $e) {
             return $this->compensateFailedClaim($userId, $username, $e);
         }
@@ -233,9 +261,22 @@ final class UsernameRegistry
 
         $now = $this->now();
         $this->claims->tombstoneClaim($old, $note, $now);
+        $tombstoned = $this->claims->findByUsername($old);
+        if ($tombstoned === null || $tombstoned['status'] !== 'tombstoned'
+                || ($tombstoned['former_user_id'] ?? null) !== $userId) {
+            $this->logDecision('rename', 'tombstone_predicate_failed', [
+                'username' => $old,
+                'actor_uuid' => $actorUserId,
+            ]);
+
+            return new UsernameClaimResult(false, 'rename_failed', $old);
+        }
         try {
             $this->claims->insertClaim($this->claimRow($new, $userId, 'admin', $note));
             $this->claims->updateMirror($userId, $new);
+            if ($this->claims->mirrorUsername($userId) !== $new) {
+                throw new \RuntimeException('mirror_write_not_visible');
+            }
         } catch (UsernameClaimConflict) {
             $this->restoreAfterFailedRename($old, $userId);
             $this->logDecision('rename', 'unavailable_conflict', [
@@ -255,6 +296,16 @@ final class UsernameRegistry
             return new UsernameClaimResult(false, 'rename_failed', $new);
         }
 
+        if ($this->refreshTokenRevoker !== null) {
+            try {
+                ($this->refreshTokenRevoker)($userId);
+            } catch (Throwable $e) {
+                $this->logging->audit()->error('refresh token revocation after rename failed', [
+                    'user_uuid' => $userId,
+                    'exception_class' => $e::class,
+                ]);
+            }
+        }
         $this->auditBestEffort($actorUserId, 'username_tombstoned', $old, [
             'user_uuid' => $userId,
             'renamed_to' => $new,
@@ -355,7 +406,7 @@ final class UsernameRegistry
             return new UsernameClaimResult(false, 'not_reserved', $username);
         }
 
-        $this->claims->deleteClaim($username);
+        $this->claims->deleteClaimIfOwned($username, null, 'reserved');
         $this->auditBestEffort($actorUserId, 'username_released', $username, ['note' => $note]);
         $this->logDecision('release', 'released', ['username' => $username, 'actor_uuid' => $actorUserId]);
 
@@ -380,7 +431,20 @@ final class UsernameRegistry
     {
         if ($owned === $requested) {
             // Idempotent re-submit of the same name; re-assert the mirror.
-            $this->claims->updateMirror($userId, $owned);
+            try {
+                $this->claims->updateMirror($userId, $owned);
+                if ($this->claims->mirrorUsername($userId) !== $owned) {
+                    throw new \RuntimeException('mirror_write_not_visible');
+                }
+            } catch (Throwable $e) {
+                $this->logDecision('claim', 'mirror_failed', [
+                    'username' => $owned,
+                    'user_uuid' => $userId,
+                    'exception_class' => $e::class,
+                ]);
+
+                return new UsernameClaimResult(false, 'mirror_failed', $owned);
+            }
             $this->logDecision('claim', 'already_claimed_same', [
                 'username' => $owned,
                 'user_uuid' => $userId,
@@ -421,7 +485,7 @@ final class UsernameRegistry
     private function compensateFailedClaim(string $userId, string $username, Throwable $cause): UsernameClaimResult
     {
         try {
-            $this->claims->deleteClaim($username);
+            $this->claims->deleteClaimIfOwned($username, $userId, 'claimed');
             $this->auditBestEffort($userId, 'username_claim_compensated', $username, [
                 'reason' => 'mirror_failed',
             ]);
@@ -459,7 +523,7 @@ final class UsernameRegistry
     private function compensateFailedRename(string $old, string $new, string $userId, Throwable $cause): void
     {
         try {
-            $this->claims->deleteClaim($new);
+            $this->claims->deleteClaimIfOwned($new, $userId, 'claimed');
             $this->claims->restoreClaim($old, $userId, $this->now());
             $this->claims->updateMirror($userId, $old);
             $this->auditBestEffort($userId, 'username_rename_compensated', $old, [

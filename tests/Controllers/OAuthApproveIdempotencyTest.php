@@ -115,7 +115,7 @@ final class OAuthApproveIdempotencyTest extends TestCase
 
         // New flow: stored request, consent check sends it to approve.
         $this->assertSame(301, $result->getStatusCode());
-        $this->assertStringStartsWith('/oauth/approve?', $result->getHeaderLine('Location'));
+        $this->assertSame('/oauth/approve', $result->getHeaderLine('Location'));
         $this->assertTrue($this->store->hasAuthRequest());
         // Storing the new flow cleared the old tombstone.
         $this->assertFalse($this->store->completedRecently());
@@ -135,8 +135,9 @@ final class OAuthApproveIdempotencyTest extends TestCase
 
     public function testFinalizeMarksTombstoneAndDuplicateResumeMintsNoSecondCode(): void
     {
-        $this->store->store($this->authRequest());
-        $this->store->markApproved();
+        $request = $this->authRequest();
+        $this->store->store($request);
+        $this->store->markApprovedForRequest($request, 'user-uuid-1');
         $this->clientRecord();
         $this->authorizationServer->expects($this->once())
             ->method('completeAuthorizationRequest')
@@ -210,8 +211,9 @@ final class OAuthApproveIdempotencyTest extends TestCase
         $result = $this->approvePost('allow', 'https://evil.example/callback');
 
         $this->assertSame(302, $result->getStatusCode());
-        // Callback is sanitized exactly as in the live flow.
-        $this->assertSame('/', $result->getHeaderLine('Location'));
+        // Request-supplied callback is ignored (blocker 1): the
+        // fixed internal callback is used, never evil.example.
+        $this->assertSame('/oauth/authorize', $result->getHeaderLine('Location'));
         $this->assertFalse($this->store->isApproved());
         $this->assertLogged('oauth approve allow replay', Level::Info);
     }
@@ -246,8 +248,9 @@ final class OAuthApproveIdempotencyTest extends TestCase
 
     public function testDenyInLiveFlowClearsStateAndRedirectsHome(): void
     {
-        $this->store->store($this->authRequest());
-        $this->store->markApproved();
+        $request = $this->authRequest();
+        $this->store->store($request);
+        $this->store->markApprovedForRequest($request, 'user-uuid-1');
 
         $result = $this->approvePost('deny', '/oauth/authorize');
 
@@ -277,6 +280,9 @@ final class OAuthApproveIdempotencyTest extends TestCase
     {
         $authRequest = new AuthorizationRequest();
         $authRequest->setClient(OAuthClient::builder()->identifier('client-1')->build());
+        $authUser = $this->createMock(UserEntityInterface::class);
+        $authUser->method('getIdentifier')->willReturn('user-uuid-1');
+        $authRequest->setUser($authUser);
         $authRequest->setScopes([]);
         $authRequest->setState('test-state');
         $authRequest->setRedirectUri('http://test-redirect');
