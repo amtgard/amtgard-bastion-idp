@@ -9,6 +9,7 @@ use Amtgard\IdP\Controllers\Client\FacebookAuthController;
 use Amtgard\IdP\Utility\AppleLoginFeature;
 use Amtgard\IdP\Controllers\Client\GoogleAuthController;
 use Amtgard\IdP\Controllers\HomeController;
+use Amtgard\IdP\Controllers\HostRegistryDocumentController;
 use Amtgard\IdP\Controllers\PolicyController;
 use Amtgard\IdP\Controllers\Resource\ClientPolicyClaimsController;
 use Amtgard\IdP\Controllers\Resource\ClientServiceFormatController;
@@ -57,6 +58,10 @@ return function (App $app) {
         ->setName('oidc.discovery');
     $app->get('/.well-known/jwks.json', [DiscoveryController::class, 'jwks'])
         ->setName('oidc.jwks');
+    // Public signed host registry (design §4.3): JWS compact, no auth,
+    // no unsigned variant. ETag is the registry serial.
+    $app->get('/.well-known/amtgard-host-registry.json', [HostRegistryDocumentController::class, 'show'])
+        ->setName('host_registry.document');
 
     // Swagger
     $app->get('/swagger', [SwaggerController::class, 'documentation'])->setName('swagger.documentation');

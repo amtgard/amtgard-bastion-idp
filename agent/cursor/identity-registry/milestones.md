@@ -284,19 +284,60 @@ HTTP-visible, `composer stan` on touched code.
 
 ## M5 — Signed registry document
 
-- [ ] `GET /.well-known/amtgard-host-registry.json`: JWS compact via
+- [x] `GET /.well-known/amtgard-host-registry.json`: JWS compact via
       existing ES256 path (`OAuthKeyMaterial` + signer + `JwksFactory` kid),
       `typ=amtgard-host-registry+jwt`, `aud=amtgard-host-registry`,
       payload `{iss, aud, serial, iat, exp, hosts[]}` incl.
       active/suspended/removed, excl. pending; `Cache-Control: public,
       max-age=300`, `ETag`/304.
-- [ ] Consumer contract documented (allowlist derivation, environment
+- [x] Consumer contract documented (allowlist derivation, environment
       filter, local subtraction sovereign) in design.md addendum or
       `docs/`; no unsigned variant.
-- [ ] Unit: document builder + JWS verify against test JWKS, typ/aud
+- [x] Unit: document builder + JWS verify against test JWKS, typ/aud
       separation from id_token. Integ: fetch + verify signature/serial,
       ETag 304, suspended host present with status, pending absent.
-- [ ] Gates as above. One commit.
+- [x] Gates as above. One commit.
+
+### M5 branch log (2026-12-24, `stack/identity-registry-m5-signed-registry`)
+
+- Branch name per dispatcher task (`-signed-registry`), stacked on M4
+  `365246d`; table above keeps the design-time name. No deploy, no
+  push; gamma deploy remains M8.
+- `HostRegistryDocument` signs through the existing path exactly as
+  `AmtgardIdpJwt` does: `OAUTH_PRIVATE_KEY` via `OAuthKeyMaterial`,
+  container-bound `Signer` algorithm (ES256 on gamma), RFC 7638 kid
+  from `JwksFactory` over `OAUTH_PUBLIC_KEY`; header
+  `typ=amtgard-host-registry+jwt` (firebase/php-jwt `head` merge),
+  payload `aud=amtgard-host-registry`, `exp=iat+24h`. Host entries
+  publish the §4.1 fields minus the internal `id`; pending excluded,
+  suspended/removed included so allowlists drop them. Public
+  controller (`application/jose`, no auth, no unsigned variant),
+  `ETag: "<serial>"`, `If-None-Match` (exact/weak/list/`*`) → 304.
+- `HostRegistryDocumentVerifier` is the reference consumer helper:
+  typ/alg/kid-against-JWKS, signature (tamper ⇒ `signature_invalid`),
+  aud/iss pinning, exp/iat/lifetime, serial non-negative + optional
+  minimum-serial rollback rejection, host-entry shape (a pending
+  entry rejects), stable reason codes on
+  `HostRegistryDocumentInvalid`, fail-closed. `allowlistDomains()`
+  implements §4.3 derivation (active + environment match − local
+  blocks, sorted). Contract documented in
+  `docs/host-registry-consumer.md`, including the ETag/exp caveat:
+  ETag tracks serial only, so consumers refetch unconditionally
+  once their cached copy nears `exp`. Every build/verify/allowlist/
+  serve decision branch logs `host registry document decision` and
+  is asserted.
+- Gates (hal9k scratch + isolated integ container on :37085 against
+  the integ DB/Redis; gamma app container untouched, no
+  deploy/push): unit 1301 tests green (M4: 1293; +8 document),
+  phpstan clean, psalm touched-files clean, Infection touched 205
+  mutants, mutation code coverage 100%, covered MSI 100%
+  (thresholds 80/80 not lowered), integ new 1/1 (fetch/verify vs
+  published JWKS, serial/ETag 304, suspended+removed present,
+  pending absent, tamper rejected), full integ 105 tests with the
+  same 4 docker-CLI-in-runner isolation failures as M1–M4
+  (mailbox ×2, PVH, ProdDi).
+- [ ] Dispatcher independently re-runs gates; FF merge. Gamma deploy
+      is M8, not M5.
 
 ## M6 — Primary-home preference
 
