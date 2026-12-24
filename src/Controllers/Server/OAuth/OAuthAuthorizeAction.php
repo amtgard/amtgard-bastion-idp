@@ -56,6 +56,21 @@ final class OAuthAuthorizeAction
     {
         try {
             $hasStoredRequest = $this->authRequestStore->hasAuthRequest();
+            if (!$hasStoredRequest && $this->isDuplicateResume($request)) {
+                // Identity registry M3 (design §6): double-submit/retry of
+                // Allow lands here after the first resume finalized and
+                // cleared session state. The callback (with the one code)
+                // was already delivered; never mint a second code and
+                // never show a grant error for a flow that succeeded.
+                $this->idpLogging->oauth()->info('oauth authorize duplicate replay', [
+                    'client_id' => $this->authRequestStore->completedClientId(),
+                    'outcome' => 'already_approved',
+                ]);
+
+                return $response
+                    ->withStatus(302)
+                    ->withHeader('Location', '/resources/profile?success=already_approved');
+            }
             if (!$hasStoredRequest) {
                 $authRequest = $this->authorizationServer->validateAuthorizationRequest($request);
                 $this->captureNonce($request);
@@ -135,6 +150,28 @@ final class OAuthAuthorizeAction
                 $exception
             );
         }
+    }
+
+    /**
+     * A duplicate resume carries no OAuth params (the approve callback is
+     * a bare /oauth/authorize) and follows a completion within the
+     * tombstone window. A request with OAuth params is a new flow and
+     * validates normally, tombstone or not.
+     */
+    private function isDuplicateResume(Request $request): bool
+    {
+        if (!$this->authRequestStore->completedRecently()) {
+            return false;
+        }
+
+        $params = $request->getQueryParams();
+        foreach (['client_id', 'response_type', 'redirect_uri', 'scope', 'state', 'code_challenge', 'prompt', 'nonce'] as $oauthParam) {
+            if (array_key_exists($oauthParam, $params)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function buildPostAuthenticationRedirectUrl(): string
@@ -425,6 +462,9 @@ final class OAuthAuthorizeAction
             'user_uuid' => $userUuid,
         ]);
 
+        // Tombstone before clearing (design §6): duplicate resumes after
+        // this point are already-approved replays, not grant errors.
+        $this->authRequestStore->markCompleted(is_string($clientId) ? $clientId : null);
         $this->authRequestStore->clearAuthorizationState();
 
         return $response;

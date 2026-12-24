@@ -165,18 +165,69 @@ HTTP-visible, `composer stan` on touched code.
 
 ## M3 — Approve idempotency (independent of M1/M2)
 
-- [ ] Verify Redis-session locking behaviour; record in branch log.
-- [ ] Completion tombstone in `OAuthSessionAuthRequestStore`; authorize
+- [x] Verify Redis-session locking behaviour; record in branch log.
+- [x] Completion tombstone in `OAuthSessionAuthRequestStore`; authorize
       duplicate-resume ⇒ profile notice redirect, no second code, no grant
       error; approve allow replay ⇒ idempotent callback redirect;
       deny-after-complete ⇒ no-op.
-- [ ] `UserClientAuthorizationRepository::authorize` insert-ignore
+- [x] `UserClientAuthorizationRepository::authorize` insert-ignore
       semantics (concurrent allow cannot 500 on the unique index).
-- [ ] `oauth_approve.twig` disable-on-submit (progressive enhancement).
-- [ ] Unit: tombstone window, replay branches, log+assert. Integ: exact
+- [x] `oauth_approve.twig` disable-on-submit (progressive enhancement).
+- [x] Unit: tombstone window, replay branches, log+assert. Integ: exact
       double-submit sequence (allow, allow, authorize, authorize) yields one
       code and no error page; deny flow unchanged.
-- [ ] Gates as above. One commit.
+- [x] Gates as above. One commit.
+
+### M3 branch log (2026-12-24, `stack/identity-registry-m3-approve-idempotent`)
+
+- Stacked on M2 `e26efa4` per dispatcher task (design allows M3 to land
+  first; stacking keeps one linear history). No migration, no deploy,
+  no push; gamma deploy remains M8.
+- Redis-session locking: `SessionStorage` sets the phpredis handler with
+  `save_path` database/prefix only, and nothing in the repo sets
+  `redis.session.locking_enabled`, which defaults to **0** in phpredis —
+  concurrent same-session requests are **not** serialized. The tombstone
+  design is correct without locking for sequential double-submit/retry/
+  back-button replays; two truly concurrent authorize resumes that both
+  loaded the stored request before either cleared it could still both
+  finalize (pre-existing race, unchanged). Enabling session locking is
+  a separate operational decision, not smuggled into M3.
+- Tombstone: `oauth_completed` session key `{client_id, completed_at}`,
+  10-minute window, marked in finalize before `clearAuthorizationState()`
+  (which deliberately preserves it). Storing a new auth request clears
+  it, so a later flow's deny/error cannot resurrect an earlier flow's
+  notice. Malformed/future timestamps are not trusted.
+- Authorize duplicate resume = no stored request + fresh tombstone + no
+  OAuth params ⇒ 302 `/resources/profile?success=already_approved`
+  (new profile banner), logged `oauth authorize duplicate replay`.
+  Requests with OAuth params are a new flow and validate normally.
+- Approve POST allow: double-allow before finalize re-runs insert-ignore
+  `authorize()` and logs `replay=true`; allow with no stored request but
+  tombstone/approved flag ⇒ idempotent 302 to the sanitized callback,
+  approval flag consumed so it cannot leak consent into a later flow;
+  allow with no flow at all never sets the approved flag (warning log,
+  `outcome=no_auth_request`). Deny after completion ⇒ no-op profile
+  notice, tombstone preserved; deny in a live flow unchanged. GET of the
+  approve form after completion ⇒ profile notice instead of re-rendering
+  consent for a delivered callback.
+- Consent race: `authorize()` catches duplicate-key `PDOException`
+  (SQLSTATE 23000 or `Duplicate` message, same pattern as
+  `UsernameClaimRepository`) as insert-ignore no-op with a debug log;
+  other PDO failures rethrow.
+- `oauth_approve.twig` disables both buttons on submit via a deferred
+  timeout so the clicked button's `action` value still rides along;
+  progressive enhancement only.
+- Gates (hal9k scratch + isolated integ container on :37083 against the
+  integ DB/Redis; gamma app container untouched, no deploy/push):
+  unit 1250 tests green (M2: 1233; +17), phpstan clean, psalm
+  touched-files only pre-existing magic-method/property noise,
+  Infection touched 439 mutants, mutation code coverage 100%, covered
+  MSI 100% (thresholds 80/80 not lowered), integ approve file 11/11
+  (new double-submit/allow-replay/deny-after-complete/disable-on-submit
+  4/4), full integ 102 tests with the same 4 docker-CLI-in-runner
+  isolation failures as M1/M2 (mailbox ×2, PVH, ProdDi).
+- [ ] Dispatcher independently re-runs gates; FF merge. Gamma deploy is
+      M8, not M3.
 
 ## M4 — Host registry + admin CRUD
 

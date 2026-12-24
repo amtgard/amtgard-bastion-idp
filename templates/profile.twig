@@ -101,6 +101,10 @@
                 <div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative mb-6" role="alert">
                     <span class="block sm:inline">Successfully linked ORK account!</span>
                 </div>
+            {% elseif success == 'already_approved' %}
+                <div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative mb-6" role="alert">
+                    <span class="block sm:inline">That sign-in was already approved. The application already has what it needs &mdash; you can return to it.</span>
+                </div>
             {% elseif success == 'username_claimed' %}
                 <div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative mb-6" role="alert">
                     <span class="block sm:inline">Canonical username claimed. It is your permanent handle across Amtgard systems.</span>
