@@ -112,17 +112,56 @@ HTTP-visible, `composer stan` on touched code.
 
 ## M2 — Authorize gate (claim before provisioning)
 
-- [ ] Migration: `clients.requires_username_claim` boolean default false;
+- [x] Migration: `clients.requires_username_claim` boolean default false;
       admin client form checkbox (pattern: `is_dev`).
-- [ ] `OAuthAuthorizeAction`: authenticated + client requires claim + user
+- [x] `OAuthAuthorizeAction`: authenticated + client requires claim + user
       unclaimed ⇒ redirect to claim page, resume `/oauth/authorize` after
       claim with session auth request intact. Claimed users and unflagged
       clients unaffected.
-- [ ] Unit + integ: gated client blocks unclaimed, claim resumes to
+- [x] Unit + integ: gated client blocks unclaimed, claim resumes to
       approve/finalize with code+state; ungated client unchanged;
       `prompt=none` + unclaimed + gated ⇒ error redirect, no HTML
       interstitial (decide error code in branch log, assert it).
-- [ ] Gates as above. One commit.
+- [x] Gates as above. One commit.
+
+### M2 branch log (2026-12-24, `stack/identity-registry-m2-authorize-gate`)
+
+- `prompt=none` + gated + unclaimed ⇒ 302 to the client redirect URI with
+  **`error=interaction_required`** (OIDC: user interaction is required and
+  `prompt=none` forbids it), `state` preserved, auth state cleared like
+  `login_required`/`consent_required`. The gate runs after authentication
+  and before the consent check, so `interaction_required` precedes
+  `consent_required`, and it also precedes finalize when approval was
+  already recorded — no code is ever minted for an unclaimed user on a
+  gated client. Asserted in unit + integ.
+- Interactive gate: 302 to `/resources/profile/username?return=/oauth/authorize`;
+  the serialized auth request stays in session and claim state is read
+  fresh from `UsernameRegistry` on resume (the serialized user entity
+  predates the claim). Claim page claimed-state gained a Continue link
+  when a return target is present (back-button/race resume).
+- Every gate branch logs `oauth authorize username claim gate` with
+  `outcome` ∈ `not_required|claimed|redirect_claim|interaction_required|client_record_missing`
+  and is asserted. Missing client record (League already validated the
+  client) logs a warning and falls through to consent, mirroring the
+  approval check's existing treatment. The client record is fetched once
+  and shared with the approval check.
+- Admin toggle only: create/update in `ManagementController` (audit log
+  carries the flag), column + checkbox in `clients.twig`; the operator
+  view shows it disabled and `ClientAccessController` never writes it.
+  Entity default `false`, so existing builders/clients are unaffected.
+- Gates (hal9k scratch + isolated integ container on :37082 against the
+  integ DB/Redis; gamma app container untouched, no deploy/push):
+  unit 1233 tests green (M1: 1221; +8 gate, +4 management), phpstan
+  clean, psalm touched-files only pre-existing AARO magic-method noise
+  (new getter/setter lines are the same class as their neighbours), Infection touched 434 mutants, mutation code coverage 100%,
+  covered MSI 94.93% (thresholds 80/80 not lowered; all 22 escaped are
+  pre-existing `ClientAccessController` lines, none in new code),
+  integ new 5/5, full integ 98 tests with the same 4 docker-CLI-in-runner
+  isolation failures as M1 (mailbox/PVH/ProdDi). Migration verified on
+  the integ DB; gated fixture client seeded with the flag set.
+- [ ] Dispatcher independently re-runs gates; FF merge. Gamma deploy is
+      M8, not M2. Setting the flag on gamma Rhorho Flarum/MAS clients
+      happens at M8.
 
 ## M3 — Approve idempotency (independent of M1/M2)
 

@@ -29,6 +29,11 @@
                 This is your permanent handle across Amtgard systems. It cannot be changed
                 from this page; contact an administrator if it must change.
             </p>
+            {% if returnTo %}
+                <p class="mt-4">
+                    <a href="{{ returnTo }}" class="bg-primary hover:bg-primary-dark text-white font-bold py-2 px-4 rounded inline-block">Continue</a>
+                </p>
+            {% endif %}
         </div>
     {% else %}
         <p class="text-sm text-gray-600 mb-4 leading-snug">

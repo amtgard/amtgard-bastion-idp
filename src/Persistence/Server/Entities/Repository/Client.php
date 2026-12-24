@@ -39,6 +39,10 @@ class Client extends RepositoryEntity
     #[Field('is_dev')]
     private bool $isDev;
 
+    /** Identity registry M2: authorize gates unclaimed users to the claim page. */
+    #[Field('requires_username_claim')]
+    private bool $requiresUsernameClaim = false;
+
     #[Field('iam_service')]
     private ?string $iamService = null;
 

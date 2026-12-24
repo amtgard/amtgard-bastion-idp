@@ -17,6 +17,7 @@ use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Entities\UserEntityInterface;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequest;
 use Amtgard\IdP\Tests\Utility\Log\IdpLoggingTestFactory;
+use Amtgard\IdP\Services\Username\UsernameRegistry;
 use PHPUnit\Framework\TestCase;
 use Slim\Psr7\Factory\ResponseFactory;
 use Slim\Psr7\Factory\ServerRequestFactory;
@@ -55,6 +56,7 @@ class OAuthAuthorizePromptTest extends TestCase
             ->idpLogging($idpLogging)
             ->amtgardIdpJwt($this->createStub(AmtgardIdpJwt::class))
             ->redisCacheRepository($this->createStub(RedisCacheRepository::class))
+            ->usernameRegistry($this->createStub(UsernameRegistry::class))
             ->build();
     }
 

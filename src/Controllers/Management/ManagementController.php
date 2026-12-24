@@ -126,6 +126,7 @@ class ManagementController
             ->redirectUri($data['redirect_uri'])
             ->isConfidential(isset($data['is_confidential']))
             ->isDev(isset($data['is_dev']))
+            ->requiresUsernameClaim(isset($data['requires_username_claim']))
             ->iamService($iamInput->iamService)
             ->iamServiceFormat($iamInput->iamServiceFormat)
             ->build();
@@ -135,6 +136,7 @@ class ManagementController
         $this->idpLogging->audit()->info('management oauth client created', [
             'client_id' => (string) ($data['client_id'] ?? ''),
             'is_confidential' => isset($data['is_confidential']),
+            'requires_username_claim' => isset($data['requires_username_claim']),
             'iam_service' => $iamInput->iamService,
         ]);
 
@@ -164,6 +166,7 @@ class ManagementController
             $client->setRedirectUri($data['redirect_uri']);
             $client->setIsConfidential(isset($data['is_confidential']));
             $client->setIsDev(isset($data['is_dev']));
+            $client->setRequiresUsernameClaim(isset($data['requires_username_claim']));
             $client->setIamService($iamInput->iamService);
             $client->setIamServiceFormat($iamInput->iamServiceFormat);
 
@@ -171,6 +174,7 @@ class ManagementController
 
             $this->idpLogging->audit()->info('management oauth client updated', [
                 'client_id' => (string) ($data['client_id'] ?? ''),
+                'requires_username_claim' => isset($data['requires_username_claim']),
             ]);
         }
 
@@ -294,6 +298,7 @@ class ManagementController
             'redirectUri' => $client->getRedirectUri(),
             'isConfidential' => $client->getIsConfidential(),
             'isDev' => $client->getIsDev(),
+            'requiresUsernameClaim' => $client->getRequiresUsernameClaim(),
             'iamService' => $client->getIamService(),
             'iamServiceFormat' => $client->getIamServiceFormat(),
             'accessUsers' => $accessUsers,

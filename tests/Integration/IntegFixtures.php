@@ -27,6 +27,11 @@ final class IntegFixtures
     public const PEER_IAM_SERVICE = 'IntegPeer';
     public const PEER_IAM_REDIRECT_URI = 'http://localhost:37080/integ/peer/callback';
 
+    /** Identity registry M2: confidential client with requires_username_claim. */
+    public const GATED_CLIENT_ID = 'integ_gated';
+    public const GATED_CLIENT_SECRET = 'integ-gated-secret';
+    public const GATED_REDIRECT_URI = 'http://localhost:37080/integ/gated/callback';
+
     public const UI_CREATED_CLIENT_ID = 'integ_from_ui';
     public const UI_CREATED_REDIRECT_URI = 'http://localhost:37080/integ/from-ui/callback';
     public const UI_UPDATED_REDIRECT_URI = 'http://localhost:37080/integ/from-ui/updated';

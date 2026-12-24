@@ -698,6 +698,7 @@ class ClientTestTableSchema extends TableSchema
             'redirect_uri' => FieldDefinition::builder()->name('redirect_uri')->type(FieldType::STRING)->build(),
             'is_confidential' => FieldDefinition::builder()->name('is_confidential')->type(FieldType::BOOL)->build(),
             'is_dev' => FieldDefinition::builder()->name('is_dev')->type(FieldType::BOOL)->build(),
+            'requires_username_claim' => FieldDefinition::builder()->name('requires_username_claim')->type(FieldType::BOOL)->build(),
             'iam_service' => FieldDefinition::builder()->name('iam_service')->type(FieldType::STRING)->build(),
             'iam_service_format' => FieldDefinition::builder()->name('iam_service_format')->type(FieldType::STRING)->build(),
         ];

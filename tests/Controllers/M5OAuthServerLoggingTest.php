@@ -22,6 +22,7 @@ use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use Monolog\LogRecord;
+use Amtgard\IdP\Services\Username\UsernameRegistry;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -103,6 +104,7 @@ final class M5OAuthServerLoggingTest extends TestCase
             ->idpLogging($capture->idpLogging)
             ->amtgardIdpJwt($this->createStub(AmtgardIdpJwt::class))
             ->redisCacheRepository($this->createStub(RedisCacheRepository::class))
+            ->usernameRegistry($this->createStub(UsernameRegistry::class))
             ->build();
 
         $action->handle($request, $response);
@@ -144,6 +146,7 @@ final class M5OAuthServerLoggingTest extends TestCase
             ->idpLogging($capture->idpLogging)
             ->amtgardIdpJwt($this->createStub(AmtgardIdpJwt::class))
             ->redisCacheRepository($this->createStub(RedisCacheRepository::class))
+            ->usernameRegistry($this->createStub(UsernameRegistry::class))
             ->build();
 
         $action->handle($request, $response);

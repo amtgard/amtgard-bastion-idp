@@ -129,6 +129,7 @@ class ClientAccessController
             'redirectUri' => $client->getRedirectUri(),
             'isConfidential' => $client->getIsConfidential(),
             'isDev' => $client->getIsDev(),
+            'requiresUsernameClaim' => $client->getRequiresUsernameClaim(),
             'iamService' => $client->getIamService(),
             'iamServiceFormat' => $client->getIamServiceFormat(),
             'accessUsers' => [],

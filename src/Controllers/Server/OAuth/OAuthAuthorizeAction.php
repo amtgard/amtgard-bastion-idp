@@ -7,8 +7,10 @@ namespace Amtgard\IdP\Controllers\Server\OAuth;
 use Amtgard\IdP\Models\AmtgardIdpJwt;
 use Amtgard\IdP\Persistence\Client\Entities\UserEntity;
 use Amtgard\IdP\Persistence\Server\Entities\OAuth\OAuthUser;
+use Amtgard\IdP\Persistence\Server\Entities\Repository\Client;
 use Amtgard\IdP\Persistence\Server\Repositories\RedisCacheRepository;
 use Amtgard\IdP\Persistence\Server\Repositories\UserClientAuthorizationRepository;
+use Amtgard\IdP\Services\Username\UsernameRegistry;
 use Amtgard\IdP\Utility\Constants;
 use Amtgard\IdP\Utility\Log\IdpLogging;
 use Amtgard\Traits\Builder\Builder;
@@ -48,6 +50,8 @@ final class OAuthAuthorizeAction
 
     protected RedisCacheRepository $redisCacheRepository;
 
+    protected UsernameRegistry $usernameRegistry;
+
     public function handle(Request $request, Response $response): Response
     {
         try {
@@ -86,7 +90,15 @@ final class OAuthAuthorizeAction
                 }
             }
 
-            if (!$this->clientAuthorizationIsApproved($authRequest)) {
+            /** @var Client|null $clientEntity */
+            $clientEntity = $this->clientRepository->fetchBy('identifier', $clientId);
+
+            $gateResponse = $this->usernameClaimGate($authRequest, $response, $clientEntity);
+            if ($gateResponse !== null) {
+                return $gateResponse;
+            }
+
+            if (!$this->clientAuthorizationIsApproved($authRequest, $clientEntity)) {
                 return $this->requestUserAuthorizationOfClient($authRequest, $response);
             }
 
@@ -254,8 +266,88 @@ final class OAuthAuthorizeAction
             ->withHeader('Location', $redirectUri . $separator . http_build_query($query));
     }
 
-    private function clientAuthorizationIsApproved(?AuthorizationRequest $authRequest = null): bool
-    {
+    /**
+     * Identity registry M2 (design §3.3): a client flagged
+     * requires_username_claim mechanically guarantees the canonical
+     * username is claimed before consent/finalize, hence before any
+     * provisioning on that client. The serialized auth request stays in
+     * the session, so the claim page's return to /oauth/authorize resumes
+     * the flow exactly where it left off. Claim state is read fresh from
+     * the registry (the serialized user entity predates the claim).
+     *
+     * prompt=none cannot show the claim interstitial: it redirects with
+     * the OIDC interaction_required error (user interaction is required
+     * and prompt=none forbids it), state preserved, auth state cleared
+     * like login_required/consent_required. The gate runs before the
+     * consent check, so interaction_required precedes consent_required.
+     */
+    private function usernameClaimGate(
+        AuthorizationRequest $authRequest,
+        Response $response,
+        ?Client $clientEntity
+    ): ?Response {
+        $clientId = $authRequest->getClient()->getIdentifier();
+
+        if ($clientEntity === null) {
+            // League already validated the client; a missing record here is
+            // an anomaly, not a gate decision. Mirror the approval check's
+            // treatment (fall through to consent) and log it loudly.
+            $this->idpLogging->oauth()->warning('oauth authorize username claim gate', [
+                'client_id' => $clientId,
+                'outcome' => 'client_record_missing',
+            ]);
+
+            return null;
+        }
+
+        if (!$clientEntity->getRequiresUsernameClaim()) {
+            $this->idpLogging->oauth()->debug('oauth authorize username claim gate', [
+                'client_id' => $clientId,
+                'outcome' => 'not_required',
+            ]);
+
+            return null;
+        }
+
+        $userUuid = (string) $this->authRequestStore->sessionUserId();
+        if ($this->usernameRegistry->claimedUsernameFor($userUuid) !== null) {
+            $this->idpLogging->oauth()->debug('oauth authorize username claim gate', [
+                'client_id' => $clientId,
+                'user_uuid' => $userUuid,
+                'outcome' => 'claimed',
+            ]);
+
+            return null;
+        }
+
+        if ($this->isSilentPrompt()) {
+            $this->idpLogging->oauth()->info('oauth authorize username claim gate', [
+                'client_id' => $clientId,
+                'user_uuid' => $userUuid,
+                'outcome' => 'interaction_required',
+            ]);
+
+            return $this->redirectWithOidcError($authRequest, $response, 'interaction_required');
+        }
+
+        $this->idpLogging->oauth()->info('oauth authorize username claim gate', [
+            'client_id' => $clientId,
+            'user_uuid' => $userUuid,
+            'outcome' => 'redirect_claim',
+        ]);
+
+        return $response
+            ->withStatus(302)
+            ->withHeader(
+                'Location',
+                '/resources/profile/username?return=' . urlencode('/oauth/authorize')
+            );
+    }
+
+    private function clientAuthorizationIsApproved(
+        ?AuthorizationRequest $authRequest = null,
+        ?Client $clientEntity = null
+    ): bool {
         if ($this->authRequestStore->isApproved()) {
             $this->logApprovalCheck($authRequest, true);
 
@@ -263,15 +355,11 @@ final class OAuthAuthorizeAction
         }
 
         $approved = false;
-        if ($authRequest && $authRequest->getUser()) {
-            /** @var \Amtgard\IdP\Persistence\Server\Entities\Repository\Client $clientEntity */
-            $clientEntity = $this->clientRepository->fetchBy('identifier', $authRequest->getClient()->getIdentifier());
-            if ($clientEntity) {
-                $approved = $this->userClientAuthorizationRepository->hasAuthorization(
-                    $authRequest->getUser()->getIdentifier(),
-                    $clientEntity->getId()
-                );
-            }
+        if ($authRequest && $authRequest->getUser() && $clientEntity) {
+            $approved = $this->userClientAuthorizationRepository->hasAuthorization(
+                $authRequest->getUser()->getIdentifier(),
+                $clientEntity->getId()
+            );
         }
 
         $this->logApprovalCheck($authRequest, $approved);

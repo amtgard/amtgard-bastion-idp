@@ -74,6 +74,20 @@ $peerIamClient = Client::builder()
 
 EntityManager::getManager()->persist($peerIamClient);
 
+$gatedClient = Client::builder()
+    ->identifier(IntegFixtures::GATED_CLIENT_ID)
+    ->clientSecret(IntegFixtures::GATED_CLIENT_SECRET)
+    ->name('Integration gated client (requires username claim)')
+    ->redirectUri(IntegFixtures::GATED_REDIRECT_URI)
+    ->isConfidential(true)
+    ->isDev(true)
+    ->requiresUsernameClaim(true)
+    ->iamService(null)
+    ->iamServiceFormat(null)
+    ->build();
+
+EntityManager::getManager()->persist($gatedClient);
+
 fwrite(STDOUT, "Integ fixtures seeded (schema {$_ENV['DB_NAME']}).\n");
 
 function integApplyCliEnvironment(): void
@@ -161,6 +175,7 @@ function purgeFixtures(PDO $pdo): void
         IntegFixtures::CONFIDENTIAL_CLIENT_ID,
         IntegFixtures::NO_IAM_CLIENT_ID,
         IntegFixtures::PEER_IAM_CLIENT_ID,
+        IntegFixtures::GATED_CLIENT_ID,
         IntegFixtures::UI_CREATED_CLIENT_ID,
         IntegFixtures::PLAYER_OPERATOR_CLIENT_ID,
     ];

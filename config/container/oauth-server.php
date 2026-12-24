@@ -22,6 +22,7 @@ use Amtgard\IdP\Utility\JwksFactory;
 use Amtgard\IdP\Utility\OAuthKeyMaterial;
 use Amtgard\IdP\Persistence\Server\Repositories\RedisCacheRepository;
 use Amtgard\IdP\Persistence\Server\Repositories\UserClientAuthorizationRepository;
+use Amtgard\IdP\Services\Username\UsernameRegistry;
 use Lcobucci\JWT\Signer;
 use Lcobucci\JWT\Signer\Ecdsa\Sha256 as EcdsaSha256;
 use Lcobucci\JWT\Signer\Rsa\Sha256 as RsaSha256;
@@ -185,6 +186,7 @@ return [
             ->idpLogging($container->get(\Amtgard\IdP\Utility\Log\IdpLogging::class))
             ->amtgardIdpJwt($container->get(AmtgardIdpJwt::class))
             ->redisCacheRepository($container->get(RedisCacheRepository::class))
+            ->usernameRegistry($container->get(UsernameRegistry::class))
             ->build();
     },
 

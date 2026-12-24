@@ -28,6 +28,7 @@ use League\OAuth2\Server\Entities\UserEntityInterface;
 use Amtgard\IdP\Utility\Log\IdpLogging;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
+use Amtgard\IdP\Services\Username\UsernameRegistry;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -147,6 +148,7 @@ class OAuth2ServerControllerTest extends TestCase
             ->idpLogging($this->idpLogging)
             ->amtgardIdpJwt($this->amtgardIdpJwt)
             ->redisCacheRepository($this->redisCacheRepository)
+            ->usernameRegistry($this->createStub(UsernameRegistry::class))
             ->build();
 
         $this->controller = new OAuth2ServerController(

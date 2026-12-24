@@ -51,6 +51,7 @@ class ClientAccessControllerTest extends TestCase
                     'redirect_uri' => FieldDefinition::builder()->name('redirect_uri')->type(FieldType::STRING)->build(),
                     'is_confidential' => FieldDefinition::builder()->name('is_confidential')->type(FieldType::BOOL)->build(),
                     'is_dev' => FieldDefinition::builder()->name('is_dev')->type(FieldType::BOOL)->build(),
+                    'requires_username_claim' => FieldDefinition::builder()->name('requires_username_claim')->type(FieldType::BOOL)->build(),
                     'iam_service' => FieldDefinition::builder()->name('iam_service')->type(FieldType::STRING)->build(),
                     'iam_service_format' => FieldDefinition::builder()->name('iam_service_format')->type(FieldType::STRING)->build(),
                 ];
@@ -122,6 +123,7 @@ class ClientAccessControllerTest extends TestCase
             public function getRedirectUri(): string { return 'http://cb'; }
             public function getIsConfidential(): bool { return true; }
             public function getIsDev(): bool { return false; }
+            public function getRequiresUsernameClaim(): bool { return true; }
             public function getIamService(): ?string { return null; }
             public function getIamServiceFormat(): ?string { return null; }
         };
@@ -137,6 +139,7 @@ class ClientAccessControllerTest extends TestCase
                 return $context['viewMode'] === 'operator'
                     && count($context['clients']) === 1
                     && $context['clients'][0]['identifier'] === 'app'
+                    && $context['clients'][0]['requiresUsernameClaim'] === true
                     && $context['error'] === null;
             }))
             ->willReturn('operator clients');
@@ -205,6 +208,7 @@ class ClientAccessControllerTest extends TestCase
             ->redirectUri('http://old')
             ->isConfidential(true)
             ->isDev(false)
+            ->requiresUsernameClaim(true)
             ->iamService('OldService')
             ->iamServiceFormat('["Configuration"]')
             ->build();
@@ -230,6 +234,7 @@ class ClientAccessControllerTest extends TestCase
         $this->assertSame('secret', $client->getClientSecret());
         $this->assertSame('Skbc', $client->getIamService());
         $this->assertSame('["Configuration","Kingdom"]', $client->getIamServiceFormat());
+        $this->assertTrue($client->getRequiresUsernameClaim());
     }
 
     public function testUpdateRedirectKeepsExistingRedirectWhenBlank(): void

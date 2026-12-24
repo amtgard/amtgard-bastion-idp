@@ -13,6 +13,7 @@ use Amtgard\IdP\Models\AmtgardIdpJwt;
 use Amtgard\IdP\Persistence\Client\Repositories\UserOrkProfileRepository;
 use Amtgard\IdP\Persistence\Server\Repositories\RedisCacheRepository;
 use Amtgard\IdP\Services\ResourcesUserinfoService;
+use Amtgard\IdP\Services\Username\UsernameRegistry;
 use Amtgard\IdP\Persistence\Server\Repositories\UserClientAuthorizationRepository;
 use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\Repositories\ClientRepositoryInterface;
@@ -42,6 +43,7 @@ class OAuthActionWiringTest extends TestCase
             \Amtgard\IdP\Utility\Log\IdpLogging::class => \Amtgard\IdP\Tests\Utility\Log\IdpLoggingTestFactory::create(),
             AmtgardIdpJwt::class => $this->createStub(AmtgardIdpJwt::class),
             RedisCacheRepository::class => $this->createStub(RedisCacheRepository::class),
+            UsernameRegistry::class => $usernameRegistry = $this->createStub(UsernameRegistry::class),
         ]);
 
         $definitions = require __DIR__ . '/../../config/container.php';
@@ -49,6 +51,7 @@ class OAuthActionWiringTest extends TestCase
 
         $this->assertInstanceOf(OAuthAuthorizeAction::class, $action);
         $this->assertSame($errorRenderer, $action->getErrorRenderer());
+        $this->assertSame($usernameRegistry, $action->getUsernameRegistry());
     }
 
     public function testTokenAndApproveFactoriesInitializeErrorRenderer(): void
