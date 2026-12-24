@@ -150,6 +150,7 @@ function purgeFixtures(PDO $pdo): void
 {
     $pdo->exec('DELETE FROM mailbox_challenges');
     purgeUsernameRegistry($pdo);
+    purgeHostRegistry($pdo);
     purgeIntegClientAuthorizations($pdo);
     purgeEphemeralIntegUsers($pdo);
 
@@ -298,4 +299,15 @@ function purgeUsernameRegistry(PDO $pdo): void
         $stmt->execute([$name]);
     }
     $pdo->exec("UPDATE users SET username = '' WHERE username <> ''");
+}
+
+
+/**
+ * Identity registry M4: purge hosts between tests and reset the serial
+ * singleton so serial-monotonic assertions start from a known value.
+ */
+function purgeHostRegistry(PDO $pdo): void
+{
+    $pdo->exec('DELETE FROM hosts');
+    $pdo->exec('UPDATE host_registry_meta SET serial = 0, updated_at = NULL WHERE id = 1');
 }

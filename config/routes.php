@@ -21,6 +21,7 @@ use Amtgard\IdP\Controllers\Server\OAuth\OidcUserInfoController;
 use Amtgard\IdP\Controllers\Server\OAuth2ServerController;
 use Amtgard\IdP\Controllers\Management\ClientAccessController;
 use Amtgard\IdP\Controllers\Management\ManagementController;
+use Amtgard\IdP\Controllers\Management\HostManagementController;
 use Amtgard\IdP\Controllers\Management\UsernameManagementController;
 use Amtgard\IdP\Controllers\Resource\UsernameController;
 use Amtgard\IdP\Controllers\Resource\OrkAccountUnlinkController;
@@ -349,6 +350,23 @@ return function (App $app) {
             ->add(LocalIdpAuthMiddleware::class)
             ->add(LocalAdminUserMiddleware::class)
             ->setName('management.usernames.release');
+
+        $group->get('/hosts', [HostManagementController::class, 'listHosts'])
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.hosts');
+
+        $group->post('/hosts', [HostManagementController::class, 'createHost'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.hosts.create');
+
+        $group->post('/hosts/{id:[0-9]+}', [HostManagementController::class, 'updateHost'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.hosts.update');
     });
 
     // OAuth2 server routes

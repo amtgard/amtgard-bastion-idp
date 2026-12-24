@@ -231,17 +231,56 @@ HTTP-visible, `composer stan` on touched code.
 
 ## M4 — Host registry + admin CRUD
 
-- [ ] Migration: `hosts` + `host_registry_meta` (serial singleton).
-- [ ] Host service: validation (domain/URL/enums), create/update/status
+- [x] Migration: `hosts` + `host_registry_meta` (serial singleton).
+- [x] Host service: validation (domain/URL/enums), create/update/status
       transitions with reason, serial increment + audit on every mutation.
-- [ ] Routes/UI: `GET/POST /management/hosts`, `POST /management/hosts/{id}`
+- [x] Routes/UI: `GET/POST /management/hosts`, `POST /management/hosts/{id}`
       (admin + CSRF, clients-table Twig pattern). Join policy labelled
       "declared by host — registry publishes, does not set".
-- [ ] Idempotent host seed script (upsert by domain; values supplied at run
+- [x] Idempotent host seed script (upsert by domain; values supplied at run
       time, never hardcoded in migration).
-- [ ] Unit: validation + status/serial/audit branches. Integ: CRUD happy
+- [x] Unit: validation + status/serial/audit branches. Integ: CRUD happy
       path, non-admin denied, serial monotonic across mutations.
-- [ ] Gates as above. One commit.
+- [x] Gates as above. One commit.
+
+### M4 branch log (2026-12-24, `stack/identity-registry-m4-host-registry`)
+
+- Stacked on M3 `5770160`. No deploy, no push; gamma deploy + operator
+  seed values remain M8. Host rows are never hardcoded: `bin/seed-hosts.php`
+  takes a JSON file (or stdin) of operator-confirmed entries and upserts
+  by domain; the docblock shows the staging shape (Rhorho `pending`,
+  SwordKnight `active`, `example.org` placeholders) for M8 to fill in.
+- Domain and environment are immutable after create (a domain change is
+  a new host; a staging host cannot be edited into the prod allowlist,
+  invariant 5). Status transitions require `status_reason`; a reason-only
+  edit without a transition is a no-op and the recorded reason is kept.
+  No-op updates (the seed re-run case) bump neither serial nor audit.
+- Every mutation increments the `host_registry_meta` serial (atomic
+  `serial = serial + 1`; no AARO transaction API, same constraint as M1)
+  and writes `registry_audit_log` (`host_created`/`host_updated` with
+  changed fields + serial). Audit failure is logged, not fatal, matching
+  the username registry. Every decision branch logs
+  `host registry decision` and is asserted.
+- Validation: domain shape (lowercase, no scheme/port, at least one dot),
+  endpoint URLs http/https, Matrix server_name domain[:port], admin
+  contact email shape, `client_ids` list/comma-string of
+  `[A-Za-z0-9._-]` deduped, enum membership, 255-char caps. Join policy
+  defaults `approval`, status defaults `pending`, environment is required
+  (never defaulted to prod).
+- Gates (hal9k scratch + isolated integ container on :37084 against the
+  integ DB/Redis; gamma app container untouched, no deploy/push):
+  unit 1293 tests green (M3: 1250; +43 host), phpstan clean, psalm
+  touched-files only pre-existing `UserEntity::getUserId` magic-method
+  noise, Infection touched 449 mutants, mutation code coverage 100%,
+  covered MSI 96.21% (thresholds 80/80 not lowered; 17 escaped are
+  repository plumbing — LIMIT/cast/match-arm mutants), integ new 2/2,
+  full integ 104 tests with the same 4 docker-CLI-in-runner isolation
+  failures as M1–M3 (mailbox ×2, PVH, ProdDi). Migration verified on the
+  integ DB; seed script exercised twice against it (created serial 1→2,
+  re-run `unchanged` at serial 2). Integ reseeder purges hosts and
+  resets the serial singleton between tests.
+- [ ] Dispatcher independently re-runs gates; FF merge. Gamma deploy is
+      M8, not M4.
 
 ## M5 — Signed registry document
 

@@ -57,6 +57,8 @@ $envLoad->register('mailbox')
     ->withEnvironment(INTEG, 'mailbox.php');
 $envLoad->register('username-registry')
     ->withEnvironment(PROD, 'username-registry.php', EnvironmentLoader::DEFAULT);
+$envLoad->register('host-registry')
+    ->withEnvironment(PROD, 'host-registry.php', EnvironmentLoader::DEFAULT);
 
 return array_merge(
     require $envLoad->emit('persistence', $environment),
@@ -67,6 +69,7 @@ return array_merge(
     require $envLoad->emit('auth-providers', $environment),
     require $envLoad->emit('ork', $environment),
     require $envLoad->emit('username-registry', $environment),
+    require $envLoad->emit('host-registry', $environment),
     [
         LogPathResolver::class => function () {
             return LogPathResolver::fromEnv(dirname(__DIR__));
