@@ -341,16 +341,63 @@ HTTP-visible, `composer stan` on touched code.
 
 ## M6 — Primary-home preference
 
-- [ ] Migration: `users.primary_host_id` FK nullable `ON DELETE SET NULL`,
+- [x] Migration: `users.primary_host_id` FK nullable `ON DELETE SET NULL`,
       `users.primary_home_visibility` enum default `private`.
-- [ ] Profile card: select active host / clear / visibility toggle with
+- [x] Profile card: select active host / clear / visibility toggle with
       consent copy; POST route session + CSRF.
-- [ ] Claim `amtgard_primary_home` (domain) in id_token/userinfo only when
+- [x] Claim `amtgard_primary_home` (domain) in id_token/userinfo only when
       public and host active; omitted otherwise. No rights/membership
       semantics anywhere.
-- [ ] Unit + integ: set/clear/visibility matrix, suspended host omits
+- [x] Unit + integ: set/clear/visibility matrix, suspended host omits
       claim, private never emitted.
-- [ ] Gates as above. One commit.
+- [x] Gates as above. One commit.
+
+### M6 branch log (2026-12-24, `stack/identity-registry-m6-primary-home`)
+
+- Stacked on M5 `07280f8`. No deploy, no push; gamma deploy remains
+  M8. Primary-home is routing/discovery only (invariant 4): the
+  profile copy says it does not join the user to the host or grant
+  rights, and nothing in the service, claim, or UI confers membership.
+- `PrimaryHome` service over `users.primary_host_id` (unsigned to
+  match `hosts.id` — a signed FK column is rejected by MySQL, caught
+  on the integ DB) + `primary_home_visibility` (default `private`).
+  Selecting a host requires it to exist and be `active`; keeping the
+  already-selected host is always allowed, so a visibility toggle
+  never forces a clear when the host was suspended/removed meanwhile
+  (preference retained for reinstatement, claim omitted). No-op
+  updates write nothing. Every decision branch logs
+  `primary home decision` (audit) / `primary home claim decision`
+  (app) and is asserted.
+- Claim: `amtgard_primary_home` (host domain) in id_token and
+  userinfo **only** when visibility is public and the host is active;
+  private is stored-only and never emitted, suspended/removed omits.
+  Like `preferred_username` it is not profile-scope-gated (design §5
+  conditions emission on visibility alone); resolved fresh at token
+  time in `IdentityRepository` / userinfo via
+  `PrimaryHome::publicClaimDomain`, re-added past the ClaimExtractor
+  in `OidcIdTokenResponse`, advertised in discovery
+  `claims_supported`. No authorization-JWT claim, no confidential
+  lookup endpoint (follow-up per design §10).
+- Profile card lists active hosts only (a retained inactive selection
+  shows as its own selected option with a kept-but-not-shared note),
+  clear option, private/public visibility with consent copy
+  ("Public reveals your primary host's domain… Private is never
+  shared"). POST `/resources/profile/primary-home`, session + CSRF.
+- Gates (hal9k scratch + isolated integ container on :37086 against
+  the integ DB/Redis; gamma app container untouched, no
+  deploy/push): unit 1339 tests green (M5: 1301; +38), phpstan
+  clean, psalm touched-files only AARO magic-method noise
+  (getUserId/setPrimaryHomeDomain, same class as neighbours), Infection touched 775 mutants, mutation code coverage
+  100%, covered MSI ~97.7% (thresholds 80/80 not lowered), integ
+  new 1/1 (77 assertions: private omitted, public claim in
+  id_token/userinfo without profile scope, suspended selection
+  rejected, suspension omits claim + retains preference, clear),
+  full integ 106 tests with the same 4 docker-CLI-in-runner
+  isolation failures as M1–M5 (mailbox ×2, PVH, ProdDi). Migration verified on the integ DB
+  (FK `ON DELETE SET NULL`); integ reseeder resets preferences
+  before purging hosts.
+- [ ] Dispatcher independently re-runs gates; FF merge. Gamma deploy
+      is M8, not M6.
 
 ## M7 — Synthetic account + headless gate
 

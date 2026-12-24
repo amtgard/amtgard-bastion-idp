@@ -250,6 +250,7 @@ class DiscoveryControllerTest extends TestCase
                 'email',
                 'name',
                 'preferred_username',
+                'amtgard_primary_home',
                 'updated_at',
             ],
         ];

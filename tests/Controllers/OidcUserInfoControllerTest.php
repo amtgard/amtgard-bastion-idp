@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Amtgard\IdP\Tests\Controllers;
 
+use Amtgard\IdP\Tests\Support\PrimaryHomeTestFactory;
+
 use Amtgard\IdP\Controllers\Resource\ResourcesController;
 use Amtgard\IdP\Controllers\Server\OAuth\OidcUserInfoController;
 use Amtgard\IdP\Models\CompositeAuthorizationJwtValidator;
@@ -99,7 +101,7 @@ class OidcUserInfoControllerTest extends TestCase
             ->with(self::USER_ID)
             ->willReturn($this->user());
 
-        $response = (new OidcUserInfoController($resourceServer, $users, $this->validator()))
+        $response = (new OidcUserInfoController($resourceServer, $users, $this->validator(), PrimaryHomeTestFactory::create()))
             ->userinfo($this->bearerRequest('GET', 'access-token'), (new ResponseFactory())->createResponse());
 
         $this->assertUserInfoOk($response, ['sub' => self::USER_ID, 'preferred_username' => 'ada']);
@@ -118,6 +120,25 @@ class OidcUserInfoControllerTest extends TestCase
             'preferred_username' => 'ada',
         ]);
         $this->assertSame(['sub', 'preferred_username'], array_keys($this->json($response)));
+    }
+
+    public function testPublicPrimaryHomeClaimWithoutProfileScope(): void
+    {
+        // Primary-home (M6, design §5): public emits the domain claim
+        // in userinfo; private (default factory) never does, as the
+        // exact-body assertions in the neighbouring tests show.
+        $response = $this->handle(
+            $this->bearerRequest('GET', 'access-token'),
+            ['openid'],
+            $this->user(),
+            'rhorho.example.org',
+        );
+
+        $this->assertUserInfoOk($response, [
+            'sub' => self::USER_ID,
+            'preferred_username' => 'ada',
+            'amtgard_primary_home' => 'rhorho.example.org',
+        ]);
     }
 
     public function testEmptyClaimKeysAreOmitted(): void
@@ -168,7 +189,7 @@ class OidcUserInfoControllerTest extends TestCase
             ->createServerRequest('POST', '/oauth/userinfo')
             ->withParsedBody(['access_token' => 'form-token']);
 
-        $response = (new OidcUserInfoController($resourceServer, $users, $this->validator()))
+        $response = (new OidcUserInfoController($resourceServer, $users, $this->validator(), PrimaryHomeTestFactory::create()))
             ->userinfo($request, (new ResponseFactory())->createResponse());
 
         $this->assertUserInfoOk($response, [
@@ -196,7 +217,7 @@ class OidcUserInfoControllerTest extends TestCase
             ->withHeader('Authorization', 'Bearer header-token')
             ->withParsedBody(['access_token' => 'form-token']);
 
-        $response = (new OidcUserInfoController($resourceServer, $users, $this->validator()))
+        $response = (new OidcUserInfoController($resourceServer, $users, $this->validator(), PrimaryHomeTestFactory::create()))
             ->userinfo($request, (new ResponseFactory())->createResponse());
 
         $this->assertUserInfoOk($response, ['sub' => self::USER_ID, 'preferred_username' => 'ada']);
@@ -210,7 +231,8 @@ class OidcUserInfoControllerTest extends TestCase
         $response = (new OidcUserInfoController(
             $resourceServer,
             $this->createStub(UserRepository::class),
-            $this->validator()
+            $this->validator(),
+            PrimaryHomeTestFactory::create()
         ))
             ->userinfo(
                 (new ServerRequestFactory())
@@ -294,7 +316,8 @@ class OidcUserInfoControllerTest extends TestCase
         $response = (new OidcUserInfoController(
             $resourceServer,
             $this->createStub(UserRepository::class),
-            $this->validator()
+            $this->validator(),
+            PrimaryHomeTestFactory::create()
         ))
             ->userinfo($this->bearerRequest('GET', $jwt), (new ResponseFactory())->createResponse());
 
@@ -317,7 +340,8 @@ class OidcUserInfoControllerTest extends TestCase
         $response = (new OidcUserInfoController(
             $resourceServer,
             $this->createStub(UserRepository::class),
-            $this->validator()
+            $this->validator(),
+            PrimaryHomeTestFactory::create()
         ))
             ->userinfo($this->bearerRequest('GET', $jwt . '   '), (new ResponseFactory())->createResponse());
 
@@ -375,7 +399,8 @@ class OidcUserInfoControllerTest extends TestCase
         $response = (new OidcUserInfoController(
             $resourceServer,
             $this->createStub(UserRepository::class),
-            $this->validator()
+            $this->validator(),
+            PrimaryHomeTestFactory::create()
         ))
             ->userinfo($request, (new ResponseFactory())->createResponse());
 
@@ -390,7 +415,8 @@ class OidcUserInfoControllerTest extends TestCase
         $response = (new OidcUserInfoController(
             $resourceServer,
             $this->createStub(UserRepository::class),
-            $this->validator()
+            $this->validator(),
+            PrimaryHomeTestFactory::create()
         ))
             ->userinfo(
                 (new ServerRequestFactory())->createServerRequest('GET', '/oauth/userinfo'),
@@ -408,7 +434,8 @@ class OidcUserInfoControllerTest extends TestCase
         $response = (new OidcUserInfoController(
             $resourceServer,
             $this->createStub(UserRepository::class),
-            $this->validator()
+            $this->validator(),
+            PrimaryHomeTestFactory::create()
         ))
             ->userinfo(
                 (new ServerRequestFactory())
@@ -428,7 +455,8 @@ class OidcUserInfoControllerTest extends TestCase
         $controller = new OidcUserInfoController(
             $resourceServer,
             $this->createStub(UserRepository::class),
-            $this->validator()
+            $this->validator(),
+            PrimaryHomeTestFactory::create()
         );
 
         $emptyBearer = $controller->userinfo(
@@ -471,7 +499,8 @@ class OidcUserInfoControllerTest extends TestCase
         $response = (new OidcUserInfoController(
             $resourceServer,
             $this->createStub(UserRepository::class),
-            $this->validator()
+            $this->validator(),
+            PrimaryHomeTestFactory::create()
         ))
             ->userinfo($this->bearerRequest('GET', 'access-token'), (new ResponseFactory())->createResponse());
 
@@ -487,7 +516,7 @@ class OidcUserInfoControllerTest extends TestCase
         $users = $this->createMock(UserRepository::class);
         $users->method('findUserByUserId')->with(self::USER_ID)->willReturn(null);
 
-        $response = (new OidcUserInfoController($resourceServer, $users, $this->validator()))
+        $response = (new OidcUserInfoController($resourceServer, $users, $this->validator(), PrimaryHomeTestFactory::create()))
             ->userinfo($this->bearerRequest('GET', 'access-token'), (new ResponseFactory())->createResponse());
 
         $this->assertUnauthorized($response);
@@ -528,7 +557,7 @@ class OidcUserInfoControllerTest extends TestCase
         $builder = new ContainerBuilder();
         $builder->useAutowiring(false);
         $builder->addDefinitions([
-            OidcUserInfoController::class => new OidcUserInfoController($resourceServer, $users, $this->validator()),
+            OidcUserInfoController::class => new OidcUserInfoController($resourceServer, $users, $this->validator(), PrimaryHomeTestFactory::create()),
         ]);
         $app = Bridge::create($builder->build());
         (require dirname(__DIR__, 2) . '/config/routes.php')($app);
@@ -558,7 +587,7 @@ class OidcUserInfoControllerTest extends TestCase
     /**
      * @param list<mixed>|null $scopes
      */
-    private function handle(ServerRequestInterface $request, ?array $scopes, ?UserEntity $user): ResponseInterface
+    private function handle(ServerRequestInterface $request, ?array $scopes, ?UserEntity $user, ?string $primaryHomeDomain = null): ResponseInterface
     {
         $resourceServer = $this->createMock(ResourceServer::class);
         $resourceServer->method('validateAuthenticatedRequest')
@@ -567,8 +596,12 @@ class OidcUserInfoControllerTest extends TestCase
         $users = $this->createMock(UserRepository::class);
         $users->method('findUserByUserId')->willReturn($user);
 
-        return (new OidcUserInfoController($resourceServer, $users, $this->validator()))
-            ->userinfo($request, (new ResponseFactory())->createResponse());
+        return (new OidcUserInfoController(
+            $resourceServer,
+            $users,
+            $this->validator(),
+            PrimaryHomeTestFactory::create($primaryHomeDomain),
+        ))->userinfo($request, (new ResponseFactory())->createResponse());
     }
 
     /**

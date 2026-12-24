@@ -24,6 +24,7 @@ use Amtgard\IdP\Controllers\Management\ClientAccessController;
 use Amtgard\IdP\Controllers\Management\ManagementController;
 use Amtgard\IdP\Controllers\Management\HostManagementController;
 use Amtgard\IdP\Controllers\Management\UsernameManagementController;
+use Amtgard\IdP\Controllers\Resource\PrimaryHomeController;
 use Amtgard\IdP\Controllers\Resource\UsernameController;
 use Amtgard\IdP\Controllers\Resource\OrkAccountUnlinkController;
 use Amtgard\IdP\Controllers\Resource\OrkIntegrationController;
@@ -118,6 +119,11 @@ return function (App $app) {
             ->add(CsrfMiddleware::class)
             ->add(LocalIdpAuthMiddleware::class)
             ->setName('resources.profile.username.claim');
+
+        $group->post('/profile/primary-home', [PrimaryHomeController::class, 'update'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->setName('resources.profile.primary_home');
 
         $group->post('/profile/link-ork', [ResourcesController::class, 'linkOrkAccount'])
             ->add(CsrfMiddleware::class)

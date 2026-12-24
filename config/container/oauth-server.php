@@ -22,6 +22,7 @@ use Amtgard\IdP\Utility\JwksFactory;
 use Amtgard\IdP\Utility\OAuthKeyMaterial;
 use Amtgard\IdP\Persistence\Server\Repositories\RedisCacheRepository;
 use Amtgard\IdP\Persistence\Server\Repositories\UserClientAuthorizationRepository;
+use Amtgard\IdP\Services\Host\PrimaryHome;
 use Amtgard\IdP\Services\Username\UsernameRegistry;
 use Lcobucci\JWT\Signer;
 use Lcobucci\JWT\Signer\Ecdsa\Sha256 as EcdsaSha256;
@@ -41,7 +42,10 @@ use Twig\Environment as TwigEnvironment;
 
 return [
     IdentityRepository::class => function (ContainerInterface $container) {
-        return new IdentityRepository($container->get(UserRepository::class));
+        return new IdentityRepository(
+            $container->get(UserRepository::class),
+            $container->get(PrimaryHome::class),
+        );
     },
 
     IdentityProviderInterface::class => function (ContainerInterface $container) {
@@ -120,6 +124,7 @@ return [
             $container->get(ResourceServer::class),
             $container->get(UserRepository::class),
             $container->get(AuthorizationJwtValidator::class),
+            $container->get(PrimaryHome::class),
         );
     },
 

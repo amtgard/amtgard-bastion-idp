@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Amtgard\IdP\Tests\Config;
 
+use Amtgard\IdP\Services\Host\PrimaryHome;
+use Amtgard\IdP\Tests\Support\PrimaryHomeTestFactory;
+
 use Amtgard\IdP\Controllers\Server\OAuth\OidcUserInfoController;
 use Amtgard\IdP\Models\AmtgardIdpJwt;
 use Amtgard\IdP\Models\AuthorizationJwtAssembler;
@@ -92,6 +95,7 @@ class AuthorizationJwtValidatorBindingTest extends TestCase
             ResourceServer::class => $this->createStub(ResourceServer::class),
             UserRepository::class => $this->createStub(UserRepository::class),
             AuthorizationJwtValidator::class => $validator,
+            PrimaryHome::class => PrimaryHomeTestFactory::create(),
         ]);
 
         $definitions = require __DIR__ . '/../../config/container/oauth-server.php';

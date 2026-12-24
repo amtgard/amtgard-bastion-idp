@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Amtgard\IdP\Tests\Models\Oidc;
 
+use Amtgard\IdP\Tests\Support\PrimaryHomeTestFactory;
+
 use Amtgard\IdP\Models\Oidc\IdentityRepository;
 use Amtgard\IdP\Models\Oidc\OidcIdTokenResponse;
 use Amtgard\IdP\Models\Oidc\OidcNonceContext;
@@ -84,8 +86,20 @@ class OidcIdTokenResponseTest extends TestCase
         $decoded = JWT::decode($params['id_token'], new Key(OidcFixtureKeys::publicEcPem(), 'ES256'));
 
         $this->assertSame('ada', $decoded->preferred_username);
+        $this->assertObjectNotHasProperty('amtgard_primary_home', $decoded);
         $this->assertObjectNotHasProperty('name', $decoded);
         $this->assertObjectNotHasProperty('email', $decoded);
+    }
+
+    public function testPublicPrimaryHomeClaimInIdTokenWithoutProfileScope(): void
+    {
+        // Primary-home (M6, design §5): public + active host emits the
+        // domain claim; it is not profile-gated.
+        $params = $this->extraParams($this->accessToken(['openid']), null, null, 'rhorho.example.org');
+        $decoded = JWT::decode($params['id_token'], new Key(OidcFixtureKeys::publicEcPem(), 'ES256'));
+
+        $this->assertSame('rhorho.example.org', $decoded->amtgard_primary_home);
+        $this->assertObjectNotHasProperty('name', $decoded);
     }
 
     public function testIssuerIgnoresRequestHostAndTrailingSlash(): void
@@ -124,7 +138,7 @@ class OidcIdTokenResponseTest extends TestCase
         $users->method('getUserEntityById')->with('uuid-1')->willReturn($this->oauthUser());
 
         $response = new OidcIdTokenResponse(
-            new IdentityRepository($users),
+            new IdentityRepository($users, PrimaryHomeTestFactory::create()),
             new ClaimExtractor(),
             JwksFactory::fromPublicKeyPem(OidcFixtureKeys::publicEcPem())->kid()
         );
@@ -143,7 +157,7 @@ class OidcIdTokenResponseTest extends TestCase
         $users->method('getUserEntityById')->with('uuid-1')->willReturn($this->oauthUser());
 
         $response = new OidcIdTokenResponse(
-            new IdentityRepository($users),
+            new IdentityRepository($users, PrimaryHomeTestFactory::create()),
             new ClaimExtractor(),
             JwksFactory::fromPublicKeyPem(OidcFixtureKeys::publicEcPem())->kid()
         );
@@ -217,13 +231,14 @@ class OidcIdTokenResponseTest extends TestCase
     private function extraParams(
         AccessTokenEntityInterface $accessToken,
         ?string $kid = null,
-        ?OidcNonceContext $nonceContext = null
+        ?OidcNonceContext $nonceContext = null,
+        ?string $primaryHomeDomain = null
     ): array {
         $users = $this->createMock(UserRepository::class);
         $users->method('getUserEntityById')->with('uuid-1')->willReturn($this->oauthUser());
 
         $response = new OidcIdTokenResponse(
-            new IdentityRepository($users),
+            new IdentityRepository($users, PrimaryHomeTestFactory::create($primaryHomeDomain)),
             new ClaimExtractor(),
             $kid ?? JwksFactory::fromPublicKeyPem(OidcFixtureKeys::publicEcPem())->kid(),
             $nonceContext

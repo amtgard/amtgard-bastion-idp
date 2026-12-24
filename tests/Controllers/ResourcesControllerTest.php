@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Amtgard\IdP\Tests\Controllers;
 
+use Amtgard\IdP\Tests\Support\PrimaryHomeTestFactory;
+
 use Amtgard\ActiveRecordOrm\Repository\Database;
 use Amtgard\IdP\Controllers\Resource\ResourcesController;
 use Amtgard\IdP\Models\AmtgardIdpJwt;
@@ -185,6 +187,7 @@ class ResourcesControllerTest extends TestCase
             $this->orkLinkTokenService,
             $this->emailMigration,
             $this->orkClaimSendNonces,
+            PrimaryHomeTestFactory::create(),
         );
     }
 
@@ -1268,6 +1271,7 @@ class ResourcesControllerTest extends TestCase
             $this->orkLinkTokenService,
             $this->emailMigration,
             $this->orkClaimSendNonces,
+            PrimaryHomeTestFactory::create(),
         );
         $this->controller->completeOrkClaim($this->request, $this->response);
         $this->assertArrayNotHasKey('redirect', $_SESSION);
@@ -1305,6 +1309,7 @@ class ResourcesControllerTest extends TestCase
             $this->orkLinkTokenService,
             $this->emailMigration,
             $this->orkClaimSendNonces,
+            PrimaryHomeTestFactory::create(),
         );
         $this->controller->completeOrkClaim($this->request, $this->response);
     }

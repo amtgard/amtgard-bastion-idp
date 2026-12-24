@@ -308,6 +308,12 @@ function purgeUsernameRegistry(PDO $pdo): void
  */
 function purgeHostRegistry(PDO $pdo): void
 {
+    // M6: reset primary-home preferences first (the FK would SET NULL
+    // on host delete, but visibility must also return to private).
+    $pdo->exec(
+        "UPDATE users SET primary_host_id = NULL, primary_home_visibility = 'private' "
+        . "WHERE primary_host_id IS NOT NULL OR primary_home_visibility <> 'private'",
+    );
     $pdo->exec('DELETE FROM hosts');
     $pdo->exec('UPDATE host_registry_meta SET serial = 0, updated_at = NULL WHERE id = 1');
 }
