@@ -76,6 +76,18 @@ class OidcIdTokenResponseTest extends TestCase
         $this->assertObjectNotHasProperty('nonce', $decoded);
     }
 
+    public function testPreferredUsernameIsIdentityClaimWithoutProfileScope(): void
+    {
+        // Identity registry M1 (design §3.5): preferred_username rides
+        // every id_token for a claimed user; name/email stay gated.
+        $params = $this->extraParams($this->accessToken(['openid']));
+        $decoded = JWT::decode($params['id_token'], new Key(OidcFixtureKeys::publicEcPem(), 'ES256'));
+
+        $this->assertSame('ada', $decoded->preferred_username);
+        $this->assertObjectNotHasProperty('name', $decoded);
+        $this->assertObjectNotHasProperty('email', $decoded);
+    }
+
     public function testIssuerIgnoresRequestHostAndTrailingSlash(): void
     {
         $_ENV['APP_URL'] = 'https://idp.amtgard.com/';

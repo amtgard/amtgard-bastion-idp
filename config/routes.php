@@ -21,6 +21,8 @@ use Amtgard\IdP\Controllers\Server\OAuth\OidcUserInfoController;
 use Amtgard\IdP\Controllers\Server\OAuth2ServerController;
 use Amtgard\IdP\Controllers\Management\ClientAccessController;
 use Amtgard\IdP\Controllers\Management\ManagementController;
+use Amtgard\IdP\Controllers\Management\UsernameManagementController;
+use Amtgard\IdP\Controllers\Resource\UsernameController;
 use Amtgard\IdP\Controllers\Resource\OrkAccountUnlinkController;
 use Amtgard\IdP\Controllers\Resource\OrkIntegrationController;
 use Amtgard\IdP\Controllers\Resource\ResourcesController;
@@ -97,6 +99,19 @@ return function (App $app) {
         $group->get('/profile/ork-usernames', [ResourcesController::class, 'searchOrkUsernames'])
             ->add(LocalIdpAuthMiddleware::class)
             ->setName('resources.profile.ork_usernames');
+
+        $group->get('/profile/username', [UsernameController::class, 'showClaimPage'])
+            ->add(LocalIdpAuthMiddleware::class)
+            ->setName('resources.profile.username');
+
+        $group->get('/profile/username/availability', [UsernameController::class, 'availability'])
+            ->add(LocalIdpAuthMiddleware::class)
+            ->setName('resources.profile.username.availability');
+
+        $group->post('/profile/username', [UsernameController::class, 'claim'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->setName('resources.profile.username.claim');
 
         $group->post('/profile/link-ork', [ResourcesController::class, 'linkOrkAccount'])
             ->add(CsrfMiddleware::class)
@@ -311,6 +326,29 @@ return function (App $app) {
             ->add(LocalIdpAuthMiddleware::class)
             ->add(LocalAdminUserMiddleware::class)
             ->setName('management.clients.access.remove');
+
+        $group->get('/usernames', [UsernameManagementController::class, 'listUsernames'])
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.usernames');
+
+        $group->post('/usernames/reserve', [UsernameManagementController::class, 'reserve'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.usernames.reserve');
+
+        $group->post('/usernames/{username}/rename', [UsernameManagementController::class, 'rename'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.usernames.rename');
+
+        $group->post('/usernames/{username}/release', [UsernameManagementController::class, 'release'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.usernames.release');
     });
 
     // OAuth2 server routes

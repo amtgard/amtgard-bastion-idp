@@ -34,7 +34,8 @@ final class OidcUserInfoController
         tags: ['OpenID Connect'],
         summary: 'OpenID UserInfo',
         description: 'Identity claims for the access token from POST /oauth/token. Requires the openid scope. '
-            . 'Returns sub plus scoped email, name, preferred_username, and updated_at. Does not return '
+            . 'Returns sub, plus preferred_username whenever a canonical username is claimed (identity, not '
+            . 'profile-gated), plus scoped email, name, and updated_at. Does not return '
             . 'iss, aud, exp, iat, nonce, ORK profile, or IAM policy. An authorization JWT is rejected. POST accepts '
             . 'access_token in the form body when the Authorization header is absent; '
             . 'the header wins when both are present.',
@@ -211,6 +212,12 @@ final class OidcUserInfoController
         if (isset($claims['sub'])) {
             $body['sub'] = $claims['sub'];
         }
+        // The canonical handle is identity, not profile decoration: emit it
+        // whenever claimed so a client that forgets the profile scope never
+        // falls back to deriving a handle from name (design §3.5).
+        if (isset($claims['preferred_username'])) {
+            $body['preferred_username'] = $claims['preferred_username'];
+        }
         if (in_array('email', $scopeIds, true) && isset($claims['email'])) {
             $body['email'] = $claims['email'];
         }
@@ -219,9 +226,6 @@ final class OidcUserInfoController
         }
         if (isset($claims['name'])) {
             $body['name'] = $claims['name'];
-        }
-        if (isset($claims['preferred_username'])) {
-            $body['preferred_username'] = $claims['preferred_username'];
         }
         if (isset($claims['updated_at'])) {
             $body['updated_at'] = $claims['updated_at'];

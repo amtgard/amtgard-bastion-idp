@@ -37,10 +37,10 @@ class OidcUserInfoControllerTest extends TestCase
 
         $this->assertUserInfoOk($response, [
             'sub' => self::USER_ID,
+            'preferred_username' => 'ada',
             'email' => 'ada@example.com',
         ]);
         $this->assertArrayNotHasKey('name', $this->json($response));
-        $this->assertArrayNotHasKey('preferred_username', $this->json($response));
         $this->assertArrayNotHasKey('updated_at', $this->json($response));
         $this->assertForbiddenIdentityKeys($this->json($response));
     }
@@ -56,8 +56,8 @@ class OidcUserInfoControllerTest extends TestCase
 
         $this->assertUserInfoOk($response, [
             'sub' => self::USER_ID,
-            'name' => 'Ada Lovelace',
             'preferred_username' => 'ada',
+            'name' => 'Ada Lovelace',
             'updated_at' => 1_700_000_000,
         ]);
         $this->assertArrayNotHasKey('email', $this->json($response));
@@ -102,7 +102,7 @@ class OidcUserInfoControllerTest extends TestCase
         $response = (new OidcUserInfoController($resourceServer, $users, $this->validator()))
             ->userinfo($this->bearerRequest('GET', 'access-token'), (new ResponseFactory())->createResponse());
 
-        $this->assertUserInfoOk($response, ['sub' => self::USER_ID]);
+        $this->assertUserInfoOk($response, ['sub' => self::USER_ID, 'preferred_username' => 'ada']);
     }
 
     public function testGetWithOpenidOnlyOmitsEmailAndProfile(): void
@@ -115,8 +115,9 @@ class OidcUserInfoControllerTest extends TestCase
 
         $this->assertUserInfoOk($response, [
             'sub' => self::USER_ID,
+            'preferred_username' => 'ada',
         ]);
-        $this->assertSame(['sub'], array_keys($this->json($response)));
+        $this->assertSame(['sub', 'preferred_username'], array_keys($this->json($response)));
     }
 
     public function testEmptyClaimKeysAreOmitted(): void
@@ -143,6 +144,7 @@ class OidcUserInfoControllerTest extends TestCase
 
         $this->assertUserInfoOk($response, [
             'sub' => self::USER_ID,
+            'preferred_username' => 'ada',
             'email' => 'ada@example.com',
         ]);
     }
@@ -171,6 +173,7 @@ class OidcUserInfoControllerTest extends TestCase
 
         $this->assertUserInfoOk($response, [
             'sub' => self::USER_ID,
+            'preferred_username' => 'ada',
             'email' => 'ada@example.com',
         ]);
     }
@@ -196,7 +199,7 @@ class OidcUserInfoControllerTest extends TestCase
         $response = (new OidcUserInfoController($resourceServer, $users, $this->validator()))
             ->userinfo($request, (new ResponseFactory())->createResponse());
 
-        $this->assertUserInfoOk($response, ['sub' => self::USER_ID]);
+        $this->assertUserInfoOk($response, ['sub' => self::USER_ID, 'preferred_username' => 'ada']);
     }
 
     public function testGetIgnoresFormAccessToken(): void
@@ -271,7 +274,7 @@ class OidcUserInfoControllerTest extends TestCase
         );
 
         $this->assertSame(403, $zeroIsNotOpenid->getStatusCode());
-        $this->assertUserInfoOk($zeroIsNotEmail, ['sub' => self::USER_ID]);
+        $this->assertUserInfoOk($zeroIsNotEmail, ['sub' => self::USER_ID, 'preferred_username' => 'ada']);
     }
 
     public function testAuthorizationJwtReturns401(): void
@@ -330,7 +333,7 @@ class OidcUserInfoControllerTest extends TestCase
             $this->user(),
         );
 
-        $this->assertUserInfoOk($response, ['sub' => self::USER_ID]);
+        $this->assertUserInfoOk($response, ['sub' => self::USER_ID, 'preferred_username' => 'ada']);
     }
 
     public function testSignedAccessTokenJwtIsNotRejectedAsAuthorizationJwt(): void
@@ -346,6 +349,7 @@ class OidcUserInfoControllerTest extends TestCase
 
         $this->assertUserInfoOk($response, [
             'sub' => self::USER_ID,
+            'preferred_username' => 'ada',
             'email' => 'ada@example.com',
         ]);
     }
@@ -534,10 +538,12 @@ class OidcUserInfoControllerTest extends TestCase
 
         $this->assertUserInfoOk($get, [
             'sub' => self::USER_ID,
+            'preferred_username' => 'ada',
             'email' => 'ada@example.com',
         ]);
         $this->assertUserInfoOk($post, [
             'sub' => self::USER_ID,
+            'preferred_username' => 'ada',
             'email' => 'ada@example.com',
         ]);
     }

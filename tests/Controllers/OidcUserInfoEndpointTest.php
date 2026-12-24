@@ -36,6 +36,7 @@ class OidcUserInfoEndpointTest extends TestCase
         $this->assertSame(
             [
                 'sub' => OidcTokenExchangeHarness::USER_ID,
+                'preferred_username' => 'ada',
                 'email' => 'ada@example.com',
             ],
             $this->json($response)
@@ -112,6 +113,7 @@ class OidcUserInfoEndpointTest extends TestCase
         $this->assertSame(
             [
                 'sub' => OidcTokenExchangeHarness::USER_ID,
+                'preferred_username' => 'ada',
                 'email' => 'ada@example.com',
             ],
             $this->json($response)
@@ -136,6 +138,7 @@ class OidcUserInfoEndpointTest extends TestCase
         $this->assertSame(
             [
                 'sub' => OidcTokenExchangeHarness::USER_ID,
+                'preferred_username' => 'ada',
                 'email' => 'ada@example.com',
             ],
             $this->json($response)

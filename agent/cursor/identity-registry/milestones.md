@@ -38,32 +38,77 @@ HTTP-visible, `composer stan` on touched code.
 
 ## M1 — Username registry core
 
-- [ ] Read-only audit script for existing `users.username` (non-empty,
+- [x] Read-only audit script for existing `users.username` (non-empty,
       case-insensitive duplicates, invalid per design §3.2, reserved
       collisions); run on gamma, record output in branch log.
-- [ ] Verify AARO `Database` transaction support; record decision
+- [x] Verify AARO `Database` transaction support; record decision
       (transaction vs compensating action, design §3.1).
-- [ ] Migration: `username_claims` + `registry_audit_log`; reserved-name
+- [x] Migration: `username_claims` + `registry_audit_log`; reserved-name
       seed (design §3.2); legacy backfill rule (valid+unique+non-reserved ⇒
       `claimed`/`legacy`, else unclaimed + reported, never suffixed).
-- [ ] `UsernameRegistry` service: normalize/validate, availability
+- [x] `UsernameRegistry` service: normalize/validate, availability
       (collapsed `unavailable` reason), claim (race-safe insert, mirror to
       `users.username`, audit), admin rename (tombstone + claim + mirror,
       reason required), reserve/release.
-- [ ] Routes: `GET /resources/profile/username`,
+- [x] Routes: `GET /resources/profile/username`,
       `GET …/username/availability` (session auth + throttle),
       `POST …/username` (CSRF); profile card in `profile.twig`.
-- [ ] Management: `GET /management/usernames` (search/list),
+- [x] Management: `GET /management/usernames` (search/list),
       `POST /management/usernames/{username}/rename`, reserve/release —
       admin + CSRF.
-- [ ] Claims: `preferred_username` whenever claimed (id_token + userinfo,
+- [x] Claims: `preferred_username` whenever claimed (id_token + userinfo,
       not profile-gated); add to authorization JWT `baseClaims`; `orkuser`
       documented deprecated-alias (design §3.5).
-- [ ] Unit: validation matrix, claim races/conflicts, rename/tombstone,
+- [x] Unit: validation matrix, claim races/conflicts, rename/tombstone,
       reserved, scoped-claims change, decision-branch log+assert.
       Integ: claim flow, availability, userinfo/id_token claim, profile UI,
       non-admin denied on management routes, reseeder purges registry rows.
-- [ ] Gates: test + Infection touched + integ + stan. One commit.
+- [x] Gates: test + Infection touched + integ + stan. One commit.
+
+### M1 branch log (2026-12-24, `stack/identity-registry-m1-username-core`)
+
+- Branch name per dispatcher task (`-username-core`), stacked on M0
+  `d96b14b`; table above keeps the design-time name.
+- Gamma read-only legacy audit (SELECT counts only, in the gamma app
+  container; no deploy): `total_users=0, non_empty=0, duplicates=0,
+  invalid=0, reserved_collisions=0, username_claims_table_present=false`.
+  Backfill is a no-op on gamma as-is. Script:
+  `bin/audit-legacy-usernames.php` (+ `LegacyUsernameAudit`).
+- AARO decision: `amtgard/active-record-orm` 1.7 `Database` exposes only
+  `__set`/`execute`/`clear` — **no transaction API**. Claim/rename use
+  insert-registry-first + compensating action (design §3.1): mirror
+  failure deletes/restores the registry row, audit row records the
+  compensation, compensation failure logs audit-critical.
+- Reserved rows govern availability (seed is data, not a code blocklist):
+  admin release of a reserved row makes the name claimable again.
+  Release deletes the reserved row (enum has no `released` status);
+  audit log keeps the record.
+- `registry_audit_log.details` is `text` holding JSON (not MySQL `json`
+  type) for MariaDB/MySQL portability.
+- Authorization JWT `preferred_username` is `null` when unclaimed
+  (baseClaims shape); id_token/userinfo omit the claim when unclaimed.
+  `orkuser` unchanged deprecated alias of the same mirror column.
+- id_token: `OidcIdTokenResponse` re-adds `preferred_username` after the
+  ClaimExtractor scope filter (identity claim, not profile-gated);
+  userinfo scoped-claims likewise. Integ caught the profile gating.
+- Availability JSON includes the normalized `username` echo in addition
+  to `{available, reason}`.
+- Profile card reads the `users.username` mirror (registry is
+  authoritative; mirror written in the same operation).
+- Gates (hal9k scratch + isolated integ container on :37081 against the
+  integ DB/Redis; gamma app container untouched, no deploy/push):
+  unit 1221 tests green (baseline M0: 1169), new-code line coverage
+  100%, phpstan clean, psalm touched-files only pre-existing magic
+  property/method noise, Infection touched 1164 mutants covered MSI
+  94.79% (thresholds 80/80 not lowered), integ new 3/3, full integ
+  93 tests with 4 docker-CLI-in-runner isolation failures
+  (mailbox/PVH/ProdDi helpers shell out to `docker exec`).
+- Migration verified on integ DB: tables + 32 reserved seed rows;
+  legacy backfill claimed a valid legacy name (`legacy-one`,
+  source `legacy`, mirror normalized, audit row). Duplicate/invalid/
+  reserved clearing covered by unit audit tests, not DB-verified.
+- [ ] Dispatcher independently re-runs gates; FF merge. Gamma deploy is
+      M8, not M1.
 
 ## M2 — Authorize gate (claim before provisioning)
 

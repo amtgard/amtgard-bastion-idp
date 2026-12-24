@@ -135,6 +135,7 @@ function integPdo(): PDO
 function purgeFixtures(PDO $pdo): void
 {
     $pdo->exec('DELETE FROM mailbox_challenges');
+    purgeUsernameRegistry($pdo);
     purgeIntegClientAuthorizations($pdo);
     purgeEphemeralIntegUsers($pdo);
 
@@ -262,4 +263,24 @@ function seedAdminClaim(PDO $pdo, int $userDbId, int $updatedByUserDbId): void
         ':0::::',
         'IDP/EditClient',
     ]);
+}
+
+/**
+ * Identity registry M1: purge claimed/tombstoned/admin-reserved rows and
+ * audit entries between tests, then restore the reserved-name seed floor
+ * (an admin release in one test must not leak into the next).
+ */
+function purgeUsernameRegistry(PDO $pdo): void
+{
+    $pdo->exec('DELETE FROM registry_audit_log');
+    $pdo->exec("DELETE FROM username_claims WHERE source <> 'seed'");
+    $stmt = $pdo->prepare(
+        "INSERT IGNORE INTO username_claims
+            (username, user_id, former_user_id, status, source, note, claimed_at, updated_at)
+         VALUES (?, NULL, NULL, 'reserved', 'seed', 'Reserved by identity registry seed (M1)', NOW(), NOW())",
+    );
+    foreach (\Amtgard\IdP\Services\Username\UsernameRegistry::RESERVED_NAMES as $name) {
+        $stmt->execute([$name]);
+    }
+    $pdo->exec("UPDATE users SET username = '' WHERE username <> ''");
 }

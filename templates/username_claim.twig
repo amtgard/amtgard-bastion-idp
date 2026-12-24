@@ -1,0 +1,96 @@
+{% extends "base.twig" %}
+
+{% block title %}Canonical Username - Amtgard Identity Provider{% endblock %}
+{% block content %}
+    <h1 class="text-3xl font-serif font-bold text-secondary mb-2">
+        <a href="/" class="hover:text-secondary-dark transition-colors">Amtgard Identity Provider</a>
+    </h1>
+    <h2 class="text-2xl font-serif font-semibold text-tertiary mb-6">Canonical Username</h2>
+
+    {% if error == 'username_invalid' %}
+        <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
+            <span class="block sm:inline">That username is not valid. Use 3&ndash;30 characters: lowercase letters, digits, <code>-</code> or <code>_</code>, starting and ending with a letter or digit.</span>
+        </div>
+    {% elseif error == 'username_unavailable' %}
+        <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
+            <span class="block sm:inline">That username is unavailable. Try another one.</span>
+        </div>
+    {% elseif error == 'username_claim_failed' %}
+        <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
+            <span class="block sm:inline">Your username could not be claimed. Please try again.</span>
+        </div>
+    {% endif %}
+
+    {% if claimedUsername %}
+        <div class="bg-gray-50 p-6 rounded-lg border border-gray-200 mb-8">
+            <p class="text-sm text-gray-500 mb-1">Your canonical username</p>
+            <p class="font-bold text-2xl text-gray-800">{{ claimedUsername }}</p>
+            <p class="text-sm text-gray-600 mt-3 leading-snug">
+                This is your permanent handle across Amtgard systems. It cannot be changed
+                from this page; contact an administrator if it must change.
+            </p>
+        </div>
+    {% else %}
+        <p class="text-sm text-gray-600 mb-4 leading-snug">
+            Claim your permanent handle. It is used verbatim as your username on connected
+            Amtgard systems, it is yours alone, and it <strong>cannot be changed later</strong>
+            except by an administrator. Choose carefully &mdash; your display name can still
+            differ on each system.
+        </p>
+        <form action="/resources/profile/username" method="POST" class="max-w-md mb-8">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            {% if returnTo %}
+                <input type="hidden" name="return_to" value="{{ returnTo }}">
+            {% endif %}
+            <div class="mb-4">
+                <label class="block text-gray-700 text-sm font-bold mb-2" for="canonical-username">Username</label>
+                <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
+                       id="canonical-username" name="username" type="text" autocomplete="off"
+                       autocapitalize="none" spellcheck="false" minlength="3" maxlength="30" required>
+                <p id="username-availability" class="text-sm mt-2 text-gray-500" aria-live="polite">
+                    3&ndash;30 characters: lowercase letters, digits, <code>-</code> or <code>_</code>,
+                    starting and ending with a letter or digit.
+                </p>
+            </div>
+            <button class="bg-primary hover:bg-primary-dark text-white font-bold py-2 px-4 rounded" type="submit">
+                Claim Username
+            </button>
+        </form>
+        <script>
+        (function () {
+            var input = document.getElementById('canonical-username');
+            var status = document.getElementById('username-availability');
+            var timer = null;
+            input.addEventListener('input', function () {
+                clearTimeout(timer);
+                var value = input.value.trim().toLowerCase();
+                if (value.length < 3) {
+                    status.textContent = 'Keep typing — at least 3 characters.';
+                    return;
+                }
+                timer = setTimeout(function () {
+                    fetch('/resources/profile/username/availability?username=' + encodeURIComponent(value), {
+                        headers: {'Accept': 'application/json'}
+                    }).then(function (r) { return r.json(); }).then(function (data) {
+                        if (data.available) {
+                            status.textContent = data.username + ' is available.';
+                        } else if (data.reason === 'invalid') {
+                            status.textContent = 'That username is not valid.';
+                        } else if (data.reason === 'throttled') {
+                            status.textContent = 'Checking too fast — wait a moment.';
+                        } else {
+                            status.textContent = 'That username is unavailable.';
+                        }
+                    }).catch(function () {
+                        status.textContent = 'Availability check failed; you can still submit.';
+                    });
+                }, 300);
+            });
+        })();
+        </script>
+    {% endif %}
+
+    <p>
+        <a href="/resources/profile" class="text-primary hover:text-primary-dark font-bold">Back to Profile</a>
+    </p>
+{% endblock %}
