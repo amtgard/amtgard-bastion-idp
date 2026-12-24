@@ -247,6 +247,26 @@ final class UsernameRegistryTest extends TestCase
         $this->assertDecisionLogged('claimed_lookup', 'unclaimed');
     }
 
+    public function testClaimSyntheticRecordsSyntheticSource(): void
+    {
+        $result = $this->registry->claimSynthetic('synthetic-user', ' Synthetic-Gate ');
+
+        $this->assertTrue($result->ok);
+        $this->assertSame('claimed', $result->reason);
+        $row = $this->repo->rows['synthetic-gate'];
+        $this->assertSame('claimed', $row['status']);
+        $this->assertSame('synthetic-user', $row['user_id']);
+        $this->assertSame('synthetic', $row['source']);
+        $this->assertSame('Synthetic gate account (M7)', $row['note']);
+        $this->assertSame('synthetic-gate', $this->repo->mirrors['synthetic-user']);
+        $this->assertSame('synthetic', $this->repo->audits[0]['details']['source']);
+        $this->assertDecisionLogged('claim', 'claimed');
+
+        $again = $this->registry->claimSynthetic('synthetic-user', 'synthetic-gate');
+        $this->assertTrue($again->ok);
+        $this->assertSame('already_claimed', $again->reason);
+    }
+
     public function testClaimInvalidAndUnavailable(): void
     {
         $this->repo->seed('admin', 'reserved');

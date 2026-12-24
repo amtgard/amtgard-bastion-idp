@@ -158,6 +158,8 @@ function purgeFixtures(PDO $pdo): void
         IntegFixtures::PLAYER_EMAIL,
         IntegFixtures::ADMIN_EMAIL,
         IntegFixtures::APPLE_EMAIL,
+        // M7 synthetic seed/gate fixtures (bin/seed-synthetic.php).
+        \Amtgard\IdP\Services\Synthetic\SyntheticSeedConfig::DEFAULT_EMAIL,
     ];
     $userUuids = userUuidsForEmails($pdo, $emails);
     if ($userUuids !== []) {
@@ -179,6 +181,7 @@ function purgeFixtures(PDO $pdo): void
         IntegFixtures::GATED_CLIENT_ID,
         IntegFixtures::UI_CREATED_CLIENT_ID,
         IntegFixtures::PLAYER_OPERATOR_CLIENT_ID,
+        \Amtgard\IdP\Services\Synthetic\SyntheticSeedConfig::DEFAULT_CLIENT_ID,
     ];
     foreach ($clientIds as $clientIdentifier) {
         purgeClientByIdentifier($pdo, $clientIdentifier);

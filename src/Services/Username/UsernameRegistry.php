@@ -112,6 +112,26 @@ final class UsernameRegistry
 
     public function claim(string $userId, string $raw): UsernameClaimResult
     {
+        return $this->claimWithSource($userId, $raw, 'self', null);
+    }
+
+    /**
+     * Synthetic gate account claim (design §7): same race-safe claim,
+     * recorded with source='synthetic' so the reserved-for-testing
+     * handle is operator-visible in the registry and audit log. Only
+     * the fail-closed CLI seed calls this; there is no HTTP surface.
+     */
+    public function claimSynthetic(string $userId, string $raw): UsernameClaimResult
+    {
+        return $this->claimWithSource($userId, $raw, 'synthetic', 'Synthetic gate account (M7)');
+    }
+
+    private function claimWithSource(
+        string $userId,
+        string $raw,
+        string $source,
+        ?string $note,
+    ): UsernameClaimResult {
         $username = self::normalize($raw);
         if (!self::isValid($username)) {
             $this->logDecision('claim', 'invalid', ['username' => $username, 'user_uuid' => $userId]);
@@ -136,7 +156,7 @@ final class UsernameRegistry
         }
 
         try {
-            $this->claims->insertClaim($this->claimRow($username, $userId, 'self', null));
+            $this->claims->insertClaim($this->claimRow($username, $userId, $source, $note));
         } catch (UsernameClaimConflict) {
             return $this->claimConflictResult($userId, $username);
         }
@@ -147,8 +167,12 @@ final class UsernameRegistry
             return $this->compensateFailedClaim($userId, $username, $e);
         }
 
-        $this->auditBestEffort($userId, 'username_claimed', $username, ['source' => 'self']);
-        $this->logDecision('claim', 'claimed', ['username' => $username, 'user_uuid' => $userId]);
+        $this->auditBestEffort($userId, 'username_claimed', $username, ['source' => $source]);
+        $this->logDecision('claim', 'claimed', [
+            'username' => $username,
+            'user_uuid' => $userId,
+            'source' => $source,
+        ]);
 
         return new UsernameClaimResult(true, 'claimed', $username);
     }

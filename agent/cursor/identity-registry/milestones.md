@@ -401,19 +401,66 @@ HTTP-visible, `composer stan` on touched code.
 
 ## M7 — Synthetic account + headless gate
 
-- [ ] Seed script (design §7): fail-closed gating — explicit env flag +
+- [x] Seed script (design §7): fail-closed gating — explicit env flag +
       issuer allowlist + not-prod-issuer; synthetic user with reserved
       claim (`source='synthetic'`), password from env/vault only, no policy
       claims; dedicated `is_dev` client with `requires_username_claim`.
       Idempotent; password rotation by re-run.
-- [ ] Gate script: authorize → (claim gate first run) → approve → token →
+- [x] Gate script: authorize → (claim gate first run) → approve → token →
       userinfo against a base URL; asserts code/state, `preferred_username`,
       id_token signature via JWKS, registry document verifies. Runnable
       against integ stack and gamma.
-- [ ] Unit: seed gating refusals (prod issuer, missing flag) log+assert.
+- [x] Unit: seed gating refusals (prod issuer, missing flag) log+assert.
       Integ: seed + gate script green on integ stack.
-- [ ] Gates as above. One commit. **No test-login endpoint** (decision,
+- [x] Gates as above. One commit. **No test-login endpoint** (decision,
       design §7).
+
+### M7 branch log (2026-12-24, `stack/identity-registry-m7-synthetic-gate`)
+
+- Stacked on M6 `2085a02`. No deploy, no push; gamma seed/gate run is
+  M8. Operator runbook: `docs/synthetic-gate.md`.
+- Seed (`bin/seed-synthetic.php` + `SyntheticAccountSeeder`): refuses
+  before container bootstrap unless `IDP_SYNTHETIC_SEED=1` and the
+  `APP_URL` host is allowlisted (`idp-dev.amtgard.com` https-only,
+  `localhost`/`127.0.0.1`) and not the prod issuer; the seeder
+  re-checks with logging. `ENVIRONMENT` is deliberately not consulted
+  (gamma may run the prod image). Converges user
+  `synthetic@example.invalid` (local password from env/vault only),
+  claim `synthetic-gate` via new `UsernameRegistry::claimSynthetic`
+  (`source='synthetic'`), and confidential `is_dev` client
+  `synthetic_gate` with `requires_username_claim`, no IAM service.
+  Refuses if the user holds policy claims or the name is owned by
+  another subject; client secret must be alphanumeric-only (design
+  §1); email must stay `@example.invalid`. Re-run rotates
+  password/secret, unchanged is a no-op. The claim is seeded up
+  front, so a normal gate run reports `claim_gate: not_encountered`;
+  the gate still walks the claim page if it ever encounters it.
+- Gate (`bin/synthetic-gate.php` + `SyntheticGateRunner`): same host
+  allowlist for the target (never prod), base URL canonicalized to
+  the validated issuer origin, interstitial URLs constructed on that
+  origin (server Locations matched by path only, never followed).
+  Asserts discovery issuer, JWKS, signed registry document via the
+  M5 verifier, local login, authorize claim/approve interstitials,
+  code+state, token, id_token signature via JWKS (`iss`/`aud`/
+  `nonce`/`preferred_username`), userinfo. Secrets/codes/tokens are
+  never printed or logged; every decision branch logs and is
+  asserted. Integ reseeder purges the synthetic user/client between
+  tests.
+- Gates (hal9k scratch + isolated integ container on :37087 against
+  the integ DB/Redis, FPM pool `ENVIRONMENT=DEV_INTEG`; gamma app
+  container untouched, no deploy/push): unit 1366 tests green
+  (M6: 1339; +27), phpstan clean, psalm touched-files only AARO
+  magic-method/property noise in the seed store (same class as
+  neighbours; Synthetic services clean incl. taint), Infection
+  touched 777 mutants, mutation code coverage 100%, covered MSI
+  98% (thresholds 80/80 not lowered; escaped are store plumbing
+  casts/persist-removal), integ new 1/1 (55 assertions: refusals,
+  seed shape, gate, consented re-run, simulated first-run claim
+  gate, rotation, prod-target refusal), full integ 107 tests with
+  the same 4 docker-CLI-in-runner isolation failures as M1–M6
+  (mailbox ×2, PVH, ProdDi).
+- [ ] Dispatcher independently re-runs gates; FF merge. Gamma deploy
+      + synthetic seed/gate against idp-dev is M8, not M7.
 
 ## M8 — Gamma deploy + verification (idp-dev only)
 
