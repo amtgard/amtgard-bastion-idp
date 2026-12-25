@@ -85,7 +85,7 @@ final class PrimaryHomeIntegTest extends IntegTestCase
             'suspended-staging.example.org',
             (string) $profile->getBody(),
         );
-        $this->assertStringContainsString(
+        $this->assertStringNotContainsString(
             'does not join you to that host or grant any rights',
             (string) $profile->getBody(),
         );
