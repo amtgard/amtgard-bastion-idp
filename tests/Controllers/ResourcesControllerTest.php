@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace Amtgard\IdP\Tests\Controllers;
 
-use Amtgard\IdP\Tests\Support\PrimaryHomeTestFactory;
 
 use Amtgard\ActiveRecordOrm\Repository\Database;
 use Amtgard\IdP\Controllers\Resource\ResourcesController;
@@ -187,7 +186,6 @@ class ResourcesControllerTest extends TestCase
             $this->orkLinkTokenService,
             $this->emailMigration,
             $this->orkClaimSendNonces,
-            PrimaryHomeTestFactory::create(),
         );
     }
 
@@ -275,7 +273,8 @@ class ResourcesControllerTest extends TestCase
             ->method('render')
             ->with('profile.twig', $this->callback(function ($context) {
                 return $context['isAdmin'] === true &&
-                       $context['canonicalUsername'] === 'canonical-handle' &&
+                       !array_key_exists('canonicalUsername', $context) &&
+                       !array_key_exists('primaryHomeHosts', $context) &&
                        $context['hasClientAccess'] === true &&
                        $context['avatarUrl'] === 'http://avatar' &&
                        $context['error'] === 'some_error' &&
@@ -1271,7 +1270,6 @@ class ResourcesControllerTest extends TestCase
             $this->orkLinkTokenService,
             $this->emailMigration,
             $this->orkClaimSendNonces,
-            PrimaryHomeTestFactory::create(),
         );
         $this->controller->completeOrkClaim($this->request, $this->response);
         $this->assertArrayNotHasKey('redirect', $_SESSION);
@@ -1309,7 +1307,6 @@ class ResourcesControllerTest extends TestCase
             $this->orkLinkTokenService,
             $this->emailMigration,
             $this->orkClaimSendNonces,
-            PrimaryHomeTestFactory::create(),
         );
         $this->controller->completeOrkClaim($this->request, $this->response);
     }

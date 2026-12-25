@@ -153,4 +153,23 @@ class LocalIdpAuthMiddlewareTest extends TestCase
         $this->assertSame(302, $result->getStatusCode());
         $this->assertSame('/auth/login', $result->getHeaderLine('Location'));
     }
+
+    public function testIdentityLoginBounceSanitizesQueryCarry(): void
+    {
+        $this->resourceServer->method('validateAuthenticatedRequest')
+            ->willThrowException($this->createMock(OAuthServerException::class));
+        $this->routeParser->method('urlFor')->with('auth.login')->willReturn('/auth/login');
+        $routingResults = $this->createMock(\Slim\Routing\RoutingResults::class);
+        $factory = new \Slim\Psr7\Factory\ServerRequestFactory();
+        foreach ([
+            '/resources/profile/identity?return=%2Foauth%2Fauthorize&junk=1' => '/auth/login?redirect=' . urlencode('/resources/profile/identity?return=%2Foauth%2Fauthorize'),
+            '/resources/profile/username?return=%2F%2Fevil.example' => '/auth/login?redirect=' . urlencode('/resources/profile/identity'),
+        ] as $uri => $expected) {
+            $request = $factory->createServerRequest('GET', $uri)
+                ->withAttribute('session', ['client_id' => 'valid-client'])
+                ->withAttribute(RouteContext::ROUTING_RESULTS, $routingResults)
+                ->withAttribute(RouteContext::ROUTE_PARSER, $this->routeParser);
+            $this->assertSame($expected, $this->middleware->process($request, $this->handler)->getHeaderLine('Location'));
+        }
+    }
 }

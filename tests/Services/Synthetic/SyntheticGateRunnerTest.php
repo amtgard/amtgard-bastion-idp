@@ -76,7 +76,7 @@ final class FakeGateIdp
             $path === '/auth/login' && $method === 'GET' => $this->formPage(),
             $path === '/auth/login' => $this->loginPost(),
             $path === '/oauth/authorize' => $this->authorize($request),
-            $path === '/resources/profile/username' && $method === 'GET' => $this->claimPage(),
+            $path === '/resources/profile/identity' && $method === 'GET' => $this->claimPage(),
             $path === '/resources/profile/username' => $this->claimPost(),
             $path === '/oauth/approve' && $method === 'GET' => $this->approvePage(),
             $path === '/oauth/approve' => $this->approvePost(),
@@ -168,7 +168,7 @@ final class FakeGateIdp
         }
         if ($this->claimGate && !$this->claimed) {
             return new Response(302, [
-                'Location' => '/resources/profile/username?return=' . urlencode('/oauth/authorize'),
+                'Location' => '/resources/profile/identity?return=' . urlencode('/oauth/authorize'),
             ]);
         }
         if ($this->approve && !$this->approved) {

@@ -18,17 +18,21 @@ final class UsernameRegistryIntegTest extends IntegTestCase
         $http = new IntegHttp($this->integBaseUrl());
         $this->login($http, IntegFixtures::PLAYER_EMAIL);
 
+        // Main profile carries only the bottom link; the blocks live on
+        // the secondary identity page.
         $profile = $http->get('/resources/profile');
         $this->assertSame(200, $profile->getStatusCode(), (string) $profile->getBody());
-        $this->assertStringContainsString('Canonical Username', (string) $profile->getBody());
-        $this->assertStringContainsString('Claim Username', (string) $profile->getBody());
+        $this->assertStringContainsString('/resources/profile/identity', (string) $profile->getBody());
+        $this->assertStringNotContainsString('Claim Username', (string) $profile->getBody());
 
         $this->assertAvailability($http, 'x', false, 'invalid');
         $this->assertAvailability($http, 'admin', false, 'unavailable');
         $this->assertAvailability($http, 'integ-player', true, 'ok');
 
-        $claimPage = $http->get('/resources/profile/username');
+        $claimPage = $http->get('/resources/profile/identity');
         $this->assertSame(200, $claimPage->getStatusCode(), (string) $claimPage->getBody());
+        $this->assertStringContainsString('Canonical Username', (string) $claimPage->getBody());
+        $this->assertStringContainsString('Claim Username', (string) $claimPage->getBody());
         $csrf = $http->parseCsrfToken((string) $claimPage->getBody());
 
         $claim = $http->postForm('/resources/profile/username', [
@@ -36,19 +40,19 @@ final class UsernameRegistryIntegTest extends IntegTestCase
             'username' => 'Integ-Player',
         ]);
         $this->assertTrue(
-            $http->isRedirectToPath($claim, '/resources/profile'),
-            'Claim must redirect to profile; location=' . $claim->getHeaderLine('Location'),
+            $http->isRedirectToPath($claim, '/resources/profile/identity'),
+            'Claim must redirect to identity page; location=' . $claim->getHeaderLine('Location'),
         );
         $this->assertStringContainsString('success=username_claimed', $claim->getHeaderLine('Location'));
 
-        $profileAfter = $http->get('/resources/profile');
-        $this->assertStringContainsString('integ-player', (string) $profileAfter->getBody());
-        $this->assertStringContainsString('permanent handle', (string) $profileAfter->getBody());
+        $identityAfter = $http->get('/resources/profile/identity');
+        $this->assertStringContainsString('integ-player', (string) $identityAfter->getBody());
+        $this->assertStringNotContainsString('permanent handle', (string) $identityAfter->getBody());
 
         // Idempotent re-submit of the same name; a different name is rejected.
-        $claimPageAfter = $http->get('/resources/profile/username');
+        $claimPageAfter = $http->get('/resources/profile/identity');
         $this->assertStringContainsString('integ-player', (string) $claimPageAfter->getBody());
-        $csrfAfter = $http->parseCsrfToken((string) $http->get('/resources/profile')->getBody());
+        $csrfAfter = $http->parseCsrfToken((string) $claimPageAfter->getBody());
         $rename = $http->postForm('/resources/profile/username', [
             '_csrf_token' => $csrfAfter,
             'username' => 'integ-other',
@@ -134,10 +138,10 @@ final class UsernameRegistryIntegTest extends IntegTestCase
         ]);
         $this->assertStringContainsString('success=username_renamed', $rename->getHeaderLine('Location'));
 
-        // Tombstoned old name is unavailable forever; new name shows on profile.
+        // Tombstoned old name is unavailable forever; new name shows on identity page.
         $this->assertAvailability($playerHttp, 'integ-player', false, 'unavailable');
-        $profile = $playerHttp->get('/resources/profile');
-        $this->assertStringContainsString('integ-renamed', (string) $profile->getBody());
+        $identity = $playerHttp->get('/resources/profile/identity');
+        $this->assertStringContainsString('integ-renamed', (string) $identity->getBody());
 
         $listAfter = $adminHttp->get('/management/usernames?q=integ-');
         $this->assertStringContainsString('tombstoned', (string) $listAfter->getBody());
@@ -173,7 +177,7 @@ final class UsernameRegistryIntegTest extends IntegTestCase
 
     private function claimUsername(IntegHttp $http, string $username): void
     {
-        $claimPage = $http->get('/resources/profile/username');
+        $claimPage = $http->get('/resources/profile/identity');
         $this->assertSame(200, $claimPage->getStatusCode(), (string) $claimPage->getBody());
         $csrf = $http->parseCsrfToken((string) $claimPage->getBody());
         $claim = $http->postForm('/resources/profile/username', [

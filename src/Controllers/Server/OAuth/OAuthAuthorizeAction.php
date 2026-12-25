@@ -404,7 +404,7 @@ final class OAuthAuthorizeAction
             ->withStatus(302)
             ->withHeader(
                 'Location',
-                '/resources/profile/username?return=' . urlencode('/oauth/authorize')
+                '/resources/profile/identity?return=' . urlencode('/oauth/authorize')
             );
     }
 

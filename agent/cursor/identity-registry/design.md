@@ -153,9 +153,17 @@ IDP-hosted claim (Rhorho §5 open decision — resolved here in favour of
 IDP-hosted, because the claim must precede provisioning on *any* host and the
 IDP page works before any host exists; per-system wizards deep-link to it):
 
-- `GET /resources/profile/username` — claim page (session auth). Shows the
-  current claimed name if any (read-only, with "this is your permanent
-  handle" copy), else the claim form with live availability check.
+- `GET /resources/profile/identity` — canonical identity page (session
+  auth; Noah 2026-12-25): secondary page behind a button/link at the
+  bottom of the profile page, holding both the canonical username
+  claim/display and the primary-home preference. This is the
+  URL-addressable integration target — deep-link with
+  `?return=<sanitized internal target>` to resume after a claim;
+  unauthenticated deep links bounce through login and return here.
+  Legacy `GET /resources/profile/username` 302-redirects here
+  preserving query. Shows the current claimed name if any (read-only,
+  with "this is your permanent handle" copy), else the claim form with
+  live availability check.
 - `GET /resources/profile/username/availability?username=…` — session auth,
   JSON `{available: bool, reason: ok|invalid|unavailable}`. Authenticated
   only + per-session throttle (simple session counter in v1; the only rate
@@ -163,12 +171,12 @@ IDP page works before any host exists; per-system wizards deep-link to it):
   public by design, so this is abuse control, not secrecy.
 - `POST /resources/profile/username` — CSRF + session auth. Validates,
   inserts claim, mirrors to `users.username`, audit-logs, redirects to
-  profile with success banner. Already-claimed users get a no-op redirect
+  the identity page with success banner (or the sanitized return target). Already-claimed users get a no-op redirect
   (idempotent re-submit of the same name; a *different* name is rejected —
   no self rename, ever, in v1).
-- Profile page gains a "Canonical username" card (claimed name, or claim
-  CTA) above the ORK card, making the IDP-handle vs ORK-record distinction
-  the profile already teaches.
+- Profile page carries only a bottom "Canonical Username & Primary Home"
+  button linking to the identity page (Noah 2026-12-25); neither block
+  renders on the main profile.
 - **Authorize gate:** new `clients.requires_username_claim` boolean
   (default false, admin-UI checkbox like `is_dev`). In
   `OAuthAuthorizeAction`, after authentication and before consent/finalize:

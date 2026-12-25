@@ -187,7 +187,7 @@ final class SyntheticGateRunner
             // Interstitial pages are fetched from constructed URLs on
             // the allowlisted base, never by following a
             // server-supplied absolute Location.
-            if ($this->locationPath($location) === '/resources/profile/username') {
+            if ($this->locationPath($location) === '/resources/profile/identity') {
                 $checks['claim_gate'] = 'encountered';
                 $response = $this->claimUsername($baseUrl, $config);
                 continue;
@@ -216,7 +216,7 @@ final class SyntheticGateRunner
     ): ResponseInterface {
         $page = $this->request(
             'GET',
-            $baseUrl . '/resources/profile/username?return=' . urlencode('/oauth/authorize'),
+            $baseUrl . '/resources/profile/identity?return=' . urlencode('/oauth/authorize'),
         );
         if ($page->getStatusCode() !== 200) {
             $this->step('claim_gate', 'page_http_' . $page->getStatusCode(), []);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Amtgard\IdP\Controllers\Resource;
 
+use Amtgard\IdP\Services\Host\PrimaryHome;
 use Amtgard\IdP\Services\Username\UsernameRegistry;
 use Amtgard\IdP\Utility\JsonResponseBody;
 use Amtgard\IdP\Utility\Log\IdpLogging;
@@ -31,45 +32,71 @@ final class UsernameController
         private readonly CurrentUserResolverInterface $currentUserResolver,
         private readonly UsernameRegistry $usernameRegistry,
         private readonly IdpLogging $idpLogging,
+        private readonly PrimaryHome $primaryHome,
     ) {
     }
 
+    /**
+     * Canonical identity page: username claim/display + primary home.
+     * URL-addressable integration target:
+     *   GET /resources/profile/identity?return=<sanitized internal target>
+     * Unauthenticated deep links bounce through login and return here
+     * (LocalIdpAuthMiddleware). Legacy /resources/profile/username
+     * redirects here preserving query.
+     */
     #[OA\Get(
-        path: '/resources/profile/username',
-        operationId: 'usernameClaimPage',
-        summary: 'Canonical username claim page',
-        description: 'Shows the claimed permanent handle read-only, or the claim form with a live '
-            . 'availability check. Session auth required.',
+        path: '/resources/profile/identity',
+        operationId: 'profileIdentityPage',
+        summary: 'Canonical username and primary home page',
+        description: 'Secondary profile page holding the canonical username claim/display and '
+            . 'the primary-home preference. Session auth required; unauthenticated requests '
+            . 'redirect to login and return here after sign-in.',
         tags: ['Username Registry'],
         security: [['idpSession' => []]],
-        responses: [new OA\Response(response: 200, description: 'Claim page HTML')],
+        responses: [new OA\Response(response: 200, description: 'Identity page HTML')],
     )]
-    public function showClaimPage(Request $request, Response $response): Response
+    public function showIdentityPage(Request $request, Response $response): Response
     {
         $user = $this->currentUserResolver->resolve();
         if ($user === null) {
-            $this->idpLogging->app()->notice('username claim page redirect unauthenticated');
+            $this->idpLogging->app()->notice('identity page redirect unauthenticated');
 
-            return $response->withHeader('Location', '/auth/login')->withStatus(302);
+            return $response
+                ->withHeader('Location', '/auth/login?redirect=' . urlencode('/resources/profile/identity'))
+                ->withStatus(302);
         }
 
         $params = $request->getQueryParams();
         $claimed = $this->usernameRegistry->claimedUsernameFor((string) $user->getUserId());
-        $this->idpLogging->app()->info('username claim page served', [
+        $primaryHomeState = $this->primaryHome->profileState((string) $user->getUserId());
+        $this->idpLogging->app()->info('identity page served', [
             'user_uuid' => $user->getUserId(),
             'claimed' => $claimed !== null,
         ]);
 
-        $response->getBody()->write($this->twig->render('username_claim.twig', [
+        $response->getBody()->write($this->twig->render('profile_identity.twig', [
             'claimedUsername' => $claimed,
             'error' => $params['error'] ?? null,
             'success' => $params['success'] ?? null,
             'returnTo' => RedirectValidator::sanitizeOrNull(
                 isset($params['return']) && is_string($params['return']) ? $params['return'] : null,
             ),
+            'primaryHomeHosts' => $primaryHomeState['hosts'],
+            'primaryHostId' => $primaryHomeState['primaryHostId'],
+            'primaryHomeVisibility' => $primaryHomeState['visibility'],
+            'primaryHomeHost' => $primaryHomeState['primaryHost'],
         ]));
 
         return $response;
+    }
+
+    /** Legacy claim URL: temporary redirect to the identity page. */
+    public function showClaimPage(Request $request, Response $response): Response
+    {
+        $query = $request->getUri()->getQuery();
+        $location = '/resources/profile/identity' . ($query !== '' ? '?' . $query : '');
+
+        return $response->withHeader('Location', $location)->withStatus(302);
     }
 
     #[OA\Get(
@@ -135,7 +162,7 @@ final class UsernameController
             . 'same name is idempotent; a different name is rejected (no self-service rename).',
         tags: ['Username Registry'],
         security: [['idpSession' => []]],
-        responses: [new OA\Response(response: 302, description: 'Redirect to profile, return target, or claim page with error')],
+        responses: [new OA\Response(response: 302, description: 'Redirect to identity page, return target, or identity page with error')],
     )]
     public function claim(Request $request, Response $response): Response
     {
@@ -143,7 +170,9 @@ final class UsernameController
         if ($user === null) {
             $this->idpLogging->app()->notice('username claim redirect unauthenticated');
 
-            return $response->withHeader('Location', '/auth/login')->withStatus(302);
+            return $response
+                ->withHeader('Location', '/auth/login?redirect=' . urlencode('/resources/profile/identity'))
+                ->withStatus(302);
         }
 
         $body = (array) $request->getParsedBody();
@@ -160,14 +189,14 @@ final class UsernameController
         ]);
 
         if ($result->ok) {
-            $location = $returnTo ?? '/resources/profile?success=username_claimed';
+            $location = $returnTo ?? '/resources/profile/identity?success=username_claimed';
 
             return $response->withHeader('Location', $location)->withStatus(302);
         }
 
         if ($result->reason === 'already_claimed') {
             return $response
-                ->withHeader('Location', '/resources/profile?error=username_already_claimed')
+                ->withHeader('Location', '/resources/profile/identity?error=username_already_claimed')
                 ->withStatus(302);
         }
 
@@ -176,7 +205,7 @@ final class UsernameController
             'unavailable' => 'username_unavailable',
             default => 'username_claim_failed',
         };
-        $location = '/resources/profile/username?error=' . $error;
+        $location = '/resources/profile/identity?error=' . $error;
         if ($returnTo !== null) {
             $location .= '&return=' . rawurlencode($returnTo);
         }

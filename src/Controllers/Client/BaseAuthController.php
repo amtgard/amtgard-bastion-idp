@@ -76,11 +76,12 @@ class BaseAuthController
 
         $profileUrl = $routeParser->urlFor('resources.profile');
         $storedRedirect = RedirectValidator::sanitizeOrNull($_SESSION['redirect'] ?? null);
+        unset($_SESSION['redirect']);
 
         $finalizeUrl = match ($redirectPolicy) {
             AuthorizationFinalizeRedirect::NewUserProfile => $profileUrl,
             AuthorizationFinalizeRedirect::ReturningUserWithStoredRedirect => $storedRedirect !== null
-                ? ($storedRedirect . "?jwt=$jwt")
+                ? (str_starts_with($storedRedirect, '/resources/') ? $storedRedirect : ($storedRedirect . "?jwt=$jwt"))
                 : $profileUrl,
         };
 
