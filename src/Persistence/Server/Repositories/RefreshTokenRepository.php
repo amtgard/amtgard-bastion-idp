@@ -7,6 +7,7 @@ namespace Amtgard\IdP\Persistence\Server\Repositories;
 
 use Amtgard\ActiveRecordOrm\Attribute\RepositoryOf;
 use Amtgard\ActiveRecordOrm\Entity\Repository\Repository;
+use Amtgard\ActiveRecordOrm\Repository\Database;
 use Amtgard\IdP\Persistence\Server\Entities\OAuth\OAuthAccessToken;
 use Amtgard\IdP\Persistence\Server\Entities\OAuth\OAuthRefreshToken;
 use Amtgard\IdP\Persistence\Server\Entities\Repository\RefreshToken;
@@ -20,6 +21,22 @@ use Ramsey\Uuid\Uuid;
 class RefreshTokenRepository extends Repository implements RefreshTokenRepositoryInterface
 {
     use UsesIdpLogging;
+
+    /**
+     * Raw-SQL handle injected by the container factory. Claim-policy
+     * lookups must NOT run through this entity repository: its magic
+     * field access binds `token_id` as a schema field and next()
+     * materializes the join row into RefreshToken entity state,
+     * throwing ValueNotSetException for unselected fields and
+     * 500ing the refresh grant (integ regression, PR #109).
+     */
+    private ?Database $database = null;
+
+    /** @psalm-suppress PossiblyUnusedMethod - container factory */
+    public function setDatabase(Database $database): void
+    {
+        $this->database = $database;
+    }
 
     static function getTableName()
     {
@@ -121,8 +138,12 @@ class RefreshTokenRepository extends Repository implements RefreshTokenRepositor
     private function claimPolicyOk(string $tokenId): bool
     {
         try {
-            $this->clear();
-            $this->query(
+            if ($this->database === null) {
+                throw new \LogicException('RefreshTokenRepository database not injected');
+            }
+            $this->database->clear();
+            $this->database->__set('token_id', $tokenId);
+            $rows = $this->database->execute(
                 'SELECT c.requires_username_claim AS requires_claim, '
                 . 'uc.username AS claimed_username, u.username AS mirror_username '
                 . 'FROM refresh_tokens rt '
@@ -133,15 +154,15 @@ class RefreshTokenRepository extends Repository implements RefreshTokenRepositor
                 . "AND uc.status = 'claimed' "
                 . 'WHERE rt.token_id = :token_id LIMIT 1'
             );
-            $this->token_id = $tokenId;
-            $this->execute();
-            if (!$this->next()) {
+            if (!$rows->next()) {
                 return false;
             }
+            $claimed = $rows->__get('claimed_username');
+            $mirror = $rows->__get('mirror_username');
             $ok = self::claimPolicyDecision(
-                (bool) $this->requires_claim,
-                $this->claimed_username !== null ? (string) $this->claimed_username : null,
-                $this->mirror_username !== null ? (string) $this->mirror_username : null,
+                (bool) $rows->__get('requires_claim'),
+                $claimed !== null ? (string) $claimed : null,
+                $mirror !== null ? (string) $mirror : null,
             );
             if (!$ok) {
                 $this->logOauth()->warning('oauth refresh denied by claim policy', [
@@ -167,15 +188,17 @@ class RefreshTokenRepository extends Repository implements RefreshTokenRepositor
     /** Revoke every refresh token for a user (claim rename etc.). */
     public function revokeAllForUser(string $userIdentifier): void
     {
-        $this->clear();
-        $this->query(
+        if ($this->database === null) {
+            throw new \LogicException('RefreshTokenRepository database not injected');
+        }
+        $this->database->clear();
+        $this->database->__set('user_identifier', $userIdentifier);
+        $this->database->execute(
             'UPDATE refresh_tokens rt '
             . 'JOIN access_tokens at ON at.id = rt.access_token_id '
             . 'SET rt.expiry_date_time = NOW() '
             . 'WHERE at.user_identifier = :user_identifier'
         );
-        $this->user_identifier = $userIdentifier;
-        $this->execute();
         $this->logOauth()->info('oauth refresh tokens revoked for user', [
             'user_uuid' => $userIdentifier,
         ]);

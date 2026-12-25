@@ -19,7 +19,8 @@ final class SyntheticGateIntegTest extends IntegTestCase
 {
     private const PASSWORD = 'integ-synthetic-pass';
     private const ROTATED_PASSWORD = 'integ-synthetic-pass-rotated';
-    private const CLIENT_SECRET = 'integSyntheticSecret123';
+    // >=32 alphanumeric: seeder entropy floor (adversarial blocker 4).
+    private const CLIENT_SECRET = 'integSyntheticSecret0123456789abcdefABCDEF';
 
     public function testSeedRefusalsGateFlowClaimGateAndRotation(): void
     {
@@ -95,6 +96,11 @@ final class SyntheticGateIntegTest extends IntegTestCase
         $this->assertSame('encountered', $firstRun['json']['claim_gate'] ?? null);
         $this->assertSame('encountered', $firstRun['json']['approve'] ?? null);
         $this->assertSame('synthetic-gate', $firstRun['json']['preferred_username'] ?? null);
+
+        // Gate reclaim above recorded source='self'; restore the
+        // synthetic marker the seeder requires before it will
+        // converge an existing account (blocker 4 fail-closed).
+        $pdo->exec("UPDATE username_claims SET source = 'synthetic' WHERE username = 'synthetic-gate'");
 
         // Rotation by re-seed: new password works, old one is rejected.
         $rotate = $this->runScript('bin/seed-synthetic.php', $this->seedEnv(self::ROTATED_PASSWORD));
