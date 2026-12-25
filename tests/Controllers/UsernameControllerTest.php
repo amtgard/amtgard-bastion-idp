@@ -6,6 +6,7 @@ namespace Amtgard\IdP\Tests\Controllers;
 
 use Amtgard\IdP\Controllers\Resource\UsernameController;
 use Amtgard\IdP\Persistence\Client\Entities\UserEntity;
+use Amtgard\IdP\Services\Host\PrimaryHome;
 use Amtgard\IdP\Services\Username\UsernameAvailability;
 use Amtgard\IdP\Services\Username\UsernameClaimResult;
 use Amtgard\IdP\Services\Username\UsernameRegistry;
@@ -49,11 +50,20 @@ final class UsernameControllerTest extends TestCase
         $resolver = $this->createMock(CurrentUserResolverInterface::class);
         $resolver->method('resolve')->willReturn($user);
 
+        $primaryHome = $this->createMock(PrimaryHome::class);
+        $primaryHome->method('profileState')->willReturn([
+            'hosts' => [],
+            'primaryHostId' => null,
+            'visibility' => 'private',
+            'primaryHost' => null,
+        ]);
+
         return new UsernameController(
             $twig ?? $this->createMock(TwigEnvironment::class),
             $resolver,
             $registry,
             $this->capture->idpLogging,
+            $primaryHome,
         );
     }
 

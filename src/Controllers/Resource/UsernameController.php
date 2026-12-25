@@ -32,7 +32,7 @@ final class UsernameController
         private readonly CurrentUserResolverInterface $currentUserResolver,
         private readonly UsernameRegistry $usernameRegistry,
         private readonly IdpLogging $idpLogging,
-        private readonly ?PrimaryHome $primaryHome = null,
+        private readonly PrimaryHome $primaryHome,
     ) {
     }
 
@@ -68,12 +68,7 @@ final class UsernameController
 
         $params = $request->getQueryParams();
         $claimed = $this->usernameRegistry->claimedUsernameFor((string) $user->getUserId());
-        $primaryHomeState = $this->primaryHome?->profileState((string) $user->getUserId()) ?? [
-            'hosts' => [],
-            'primaryHostId' => null,
-            'visibility' => 'private',
-            'primaryHost' => null,
-        ];
+        $primaryHomeState = $this->primaryHome->profileState((string) $user->getUserId());
         $this->idpLogging->app()->info('username claim page served', [
             'user_uuid' => $user->getUserId(),
             'claimed' => $claimed !== null,
