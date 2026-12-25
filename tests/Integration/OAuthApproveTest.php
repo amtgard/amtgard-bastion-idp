@@ -131,6 +131,124 @@ final class OAuthApproveTest extends IntegTestCase
         $this->assertNotEmpty($query['code'] ?? null, 'Callback must include authorization code');
     }
 
+    /**
+     * Identity registry M3 (design §6): the exact double-submit sequence
+     * allow, allow, authorize, authorize yields exactly one code and the
+     * duplicate resume lands on the profile notice, never an error page.
+     */
+    public function testDoubleSubmitAllowAllowAuthorizeAuthorizeYieldsOneCode(): void
+    {
+        $state = 'integ-state-' . bin2hex(random_bytes(4));
+        $http = $this->newLoggedInPlayerHttp();
+        $form = $this->fetchApproveForm($http, $state);
+
+        foreach ([1, 2] as $attempt) {
+            $allow = $http->postForm('/oauth/approve', [
+                '_csrf_token' => $form['csrf'],
+                'callback' => $form['callback'],
+                'action' => 'allow',
+            ]);
+            $this->assertTrue(
+                $http->isRedirectToPath($allow, '/oauth/authorize'),
+                "Allow #{$attempt} must resume authorize; location=" . $allow->getHeaderLine('Location'),
+            );
+        }
+
+        $finalize = $http->get('/oauth/authorize');
+        $callbackLocation = $http->redirectLocation($finalize);
+        $this->assertNotNull($callbackLocation);
+        $this->assertStringStartsWith(IntegFixtures::CONFIDENTIAL_REDIRECT_URI, $callbackLocation);
+        $query = [];
+        parse_str((string) parse_url($callbackLocation, PHP_URL_QUERY), $query);
+        $this->assertSame($state, $query['state'] ?? null);
+        $this->assertNotEmpty($query['code'] ?? null, 'First authorize must mint the one code');
+
+        $duplicate = $http->get('/oauth/authorize');
+        $this->assertSame(302, $duplicate->getStatusCode(), (string) $duplicate->getBody());
+        $this->assertAlreadyApprovedNotice($http, $duplicate);
+
+        $profile = $http->get('/resources/profile?success=already_approved');
+        $this->assertSame(200, $profile->getStatusCode(), (string) $profile->getBody());
+        $this->assertStringContainsString('already approved', (string) $profile->getBody());
+    }
+
+    public function testAllowReplayAfterCompletionMintsNoSecondCode(): void
+    {
+        $state = 'integ-state-' . bin2hex(random_bytes(4));
+        $http = $this->newLoggedInPlayerHttp();
+        $form = $this->fetchApproveForm($http, $state);
+        $this->completeAllowFlow($http, $form);
+
+        $replay = $http->postForm('/oauth/approve', [
+            '_csrf_token' => $form['csrf'],
+            'callback' => $form['callback'],
+            'action' => 'allow',
+        ]);
+        $this->assertTrue(
+            $http->isRedirectToPath($replay, '/oauth/authorize'),
+            'Allow replay must redirect to the callback; location=' . $replay->getHeaderLine('Location'),
+        );
+
+        $duplicate = $http->get('/oauth/authorize');
+        $this->assertAlreadyApprovedNotice($http, $duplicate);
+    }
+
+    public function testDenyAfterCompletionIsNoop(): void
+    {
+        $state = 'integ-state-' . bin2hex(random_bytes(4));
+        $http = $this->newLoggedInPlayerHttp();
+        $form = $this->fetchApproveForm($http, $state);
+        $this->completeAllowFlow($http, $form);
+
+        $deny = $http->postForm('/oauth/approve', [
+            '_csrf_token' => $form['csrf'],
+            'callback' => $form['callback'],
+            'action' => 'deny',
+        ]);
+        $this->assertAlreadyApprovedNotice($http, $deny);
+
+        $duplicate = $http->get('/oauth/authorize');
+        // Tombstone must survive deny-after-complete.
+        $this->assertAlreadyApprovedNotice($http, $duplicate);
+    }
+
+    public function testApprovePageDisablesButtonsOnSubmit(): void
+    {
+        $state = 'integ-state-' . bin2hex(random_bytes(4));
+        $http = $this->newLoggedInPlayerHttp();
+
+        $authorize = $http->get($this->authorizePath($state));
+        $approvePage = $http->get($authorize->getHeaderLine('Location'));
+        $this->assertSame(200, $approvePage->getStatusCode(), (string) $approvePage->getBody());
+        $html = (string) $approvePage->getBody();
+        $this->assertStringContainsString('id="oauth-approve-form"', $html);
+        $this->assertStringContainsString('button.disabled = true', $html);
+    }
+
+    private function assertAlreadyApprovedNotice(IntegHttp $http, \Psr\Http\Message\ResponseInterface $response): void
+    {
+        $location = $http->redirectLocation($response);
+        $this->assertNotNull($location);
+        $parts = parse_url($location);
+        $this->assertSame('/resources/profile', $parts['path'] ?? null, 'location=' . $location);
+        $this->assertSame('success=already_approved', $parts['query'] ?? null, 'location=' . $location);
+        $this->assertStringNotContainsString('code=', $location);
+    }
+
+    /** @param array{csrf: string, callback: string} $form */
+    private function completeAllowFlow(IntegHttp $http, array $form): void
+    {
+        $http->postForm('/oauth/approve', [
+            '_csrf_token' => $form['csrf'],
+            'callback' => $form['callback'],
+            'action' => 'allow',
+        ]);
+        $finalize = $http->get('/oauth/authorize');
+        $callbackLocation = $http->redirectLocation($finalize);
+        $this->assertNotNull($callbackLocation);
+        $this->assertStringStartsWith(IntegFixtures::CONFIDENTIAL_REDIRECT_URI, $callbackLocation);
+    }
+
     private function newLoggedInPlayerHttp(): IntegHttp
     {
         $http = new IntegHttp($this->integBaseUrl());

@@ -17,6 +17,7 @@ use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Entities\UserEntityInterface;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequest;
 use Amtgard\IdP\Tests\Utility\Log\IdpLoggingTestFactory;
+use Amtgard\IdP\Services\Username\UsernameRegistry;
 use PHPUnit\Framework\TestCase;
 use Slim\Psr7\Factory\ResponseFactory;
 use Slim\Psr7\Factory\ServerRequestFactory;
@@ -55,6 +56,7 @@ class OAuthAuthorizePromptTest extends TestCase
             ->idpLogging($idpLogging)
             ->amtgardIdpJwt($this->createStub(AmtgardIdpJwt::class))
             ->redisCacheRepository($this->createStub(RedisCacheRepository::class))
+            ->usernameRegistry($this->createStub(UsernameRegistry::class))
             ->build();
     }
 
@@ -315,7 +317,7 @@ class OAuthAuthorizePromptTest extends TestCase
         $result = $this->action->handle($request, (new ResponseFactory())->createResponse());
 
         $this->assertSame(301, $result->getStatusCode());
-        $this->assertStringContainsString('/oauth/approve?', $result->getHeaderLine('Location'));
+        $this->assertStringContainsString('/oauth/approve', $result->getHeaderLine('Location'));
         $this->assertStringNotContainsString('consent_required', $result->getHeaderLine('Location'));
         $this->assertTrue($this->store->hasAuthRequest());
     }
@@ -337,10 +339,13 @@ class OAuthAuthorizePromptTest extends TestCase
         $this->assertSame('login consent', $this->store->prompt());
     }
 
-    public function testPromptNoneWithApprovedSessionFlagCompletesAuthorization(): void
+    public function testPromptNoneWithBoundApprovalCompletesAuthorization(): void
     {
         $_SESSION['user_id'] = 'user-1';
-        $_SESSION['approved'] = true;
+        $_SESSION['approved_binding'] = [
+            'user_id' => 'user-1', 'client_id' => 'client-1',
+            'scopes' => [], 'redirect_uri' => 'http://test-redirect',
+        ];
         $client = $this->createMock(ClientEntityInterface::class);
         $client->method('getIdentifier')->willReturn('client-1');
         $user = $this->createMock(UserEntityInterface::class);

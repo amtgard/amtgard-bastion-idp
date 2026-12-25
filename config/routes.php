@@ -9,6 +9,7 @@ use Amtgard\IdP\Controllers\Client\FacebookAuthController;
 use Amtgard\IdP\Utility\AppleLoginFeature;
 use Amtgard\IdP\Controllers\Client\GoogleAuthController;
 use Amtgard\IdP\Controllers\HomeController;
+use Amtgard\IdP\Controllers\HostRegistryDocumentController;
 use Amtgard\IdP\Controllers\PolicyController;
 use Amtgard\IdP\Controllers\Resource\ClientPolicyClaimsController;
 use Amtgard\IdP\Controllers\Resource\ClientServiceFormatController;
@@ -21,6 +22,10 @@ use Amtgard\IdP\Controllers\Server\OAuth\OidcUserInfoController;
 use Amtgard\IdP\Controllers\Server\OAuth2ServerController;
 use Amtgard\IdP\Controllers\Management\ClientAccessController;
 use Amtgard\IdP\Controllers\Management\ManagementController;
+use Amtgard\IdP\Controllers\Management\HostManagementController;
+use Amtgard\IdP\Controllers\Management\UsernameManagementController;
+use Amtgard\IdP\Controllers\Resource\PrimaryHomeController;
+use Amtgard\IdP\Controllers\Resource\UsernameController;
 use Amtgard\IdP\Controllers\Resource\OrkAccountUnlinkController;
 use Amtgard\IdP\Controllers\Resource\OrkIntegrationController;
 use Amtgard\IdP\Controllers\Resource\ResourcesController;
@@ -54,6 +59,10 @@ return function (App $app) {
         ->setName('oidc.discovery');
     $app->get('/.well-known/jwks.json', [DiscoveryController::class, 'jwks'])
         ->setName('oidc.jwks');
+    // Public signed host registry (design §4.3): JWS compact, no auth,
+    // no unsigned variant. ETag is the registry serial.
+    $app->get('/.well-known/amtgard-host-registry.json', [HostRegistryDocumentController::class, 'show'])
+        ->setName('host_registry.document');
 
     // Swagger
     $app->get('/swagger', [SwaggerController::class, 'documentation'])->setName('swagger.documentation');
@@ -97,6 +106,24 @@ return function (App $app) {
         $group->get('/profile/ork-usernames', [ResourcesController::class, 'searchOrkUsernames'])
             ->add(LocalIdpAuthMiddleware::class)
             ->setName('resources.profile.ork_usernames');
+
+        $group->get('/profile/username', [UsernameController::class, 'showClaimPage'])
+            ->add(LocalIdpAuthMiddleware::class)
+            ->setName('resources.profile.username');
+
+        $group->get('/profile/username/availability', [UsernameController::class, 'availability'])
+            ->add(LocalIdpAuthMiddleware::class)
+            ->setName('resources.profile.username.availability');
+
+        $group->post('/profile/username', [UsernameController::class, 'claim'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->setName('resources.profile.username.claim');
+
+        $group->post('/profile/primary-home', [PrimaryHomeController::class, 'update'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->setName('resources.profile.primary_home');
 
         $group->post('/profile/link-ork', [ResourcesController::class, 'linkOrkAccount'])
             ->add(CsrfMiddleware::class)
@@ -311,6 +338,46 @@ return function (App $app) {
             ->add(LocalIdpAuthMiddleware::class)
             ->add(LocalAdminUserMiddleware::class)
             ->setName('management.clients.access.remove');
+
+        $group->get('/usernames', [UsernameManagementController::class, 'listUsernames'])
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.usernames');
+
+        $group->post('/usernames/reserve', [UsernameManagementController::class, 'reserve'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.usernames.reserve');
+
+        $group->post('/usernames/{username}/rename', [UsernameManagementController::class, 'rename'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.usernames.rename');
+
+        $group->post('/usernames/{username}/release', [UsernameManagementController::class, 'release'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.usernames.release');
+
+        $group->get('/hosts', [HostManagementController::class, 'listHosts'])
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.hosts');
+
+        $group->post('/hosts', [HostManagementController::class, 'createHost'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.hosts.create');
+
+        $group->post('/hosts/{id:[0-9]+}', [HostManagementController::class, 'updateHost'])
+            ->add(CsrfMiddleware::class)
+            ->add(LocalIdpAuthMiddleware::class)
+            ->add(LocalAdminUserMiddleware::class)
+            ->setName('management.hosts.update');
     });
 
     // OAuth2 server routes

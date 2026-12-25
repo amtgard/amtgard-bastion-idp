@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Amtgard\IdP\Tests\Controllers;
 
+use Amtgard\IdP\Tests\Support\PrimaryHomeTestFactory;
+
 use Amtgard\IdP\Controllers\Api\ApiController;
 use Amtgard\IdP\Controllers\Resource\ClientIamRequestInterpreter;
 use Amtgard\IdP\Controllers\Resource\ClientPolicyClaimsController;
@@ -181,6 +183,7 @@ final class M7ResourceApisLoggingTest extends TestCase
             $this->createMock(\Amtgard\IdP\Services\OrkLinkTokenService::class),
             $this->createMock(\Amtgard\IdP\Services\IdpEmailMigrationService::class),
             $this->createMock(\Amtgard\IdP\Services\Ork\OrkClaimSendNonceService::class),
+            PrimaryHomeTestFactory::create(),
         );
     }
 

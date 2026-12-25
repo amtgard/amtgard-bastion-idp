@@ -58,7 +58,24 @@ class UserClientAuthorizationRepository extends Repository implements EntityRepo
             ->createdAt(new \DateTimeImmutable())
             ->build();
 
-        $this->persist($auth);
+        try {
+            $this->persist($auth);
+        } catch (\PDOException $e) {
+            // Insert-ignore semantics (identity registry M3, design §6):
+            // concurrent allows race the check-then-insert above against
+            // the unique (user_identifier, client_id) index. The loser
+            // has still achieved the desired state — consent recorded —
+            // so a duplicate key is a no-op, never a 500.
+            if ((string) $e->getCode() === '23000' || str_contains($e->getMessage(), 'Duplicate')) {
+                $this->logOauth()->debug('user client authorize duplicate race noop', [
+                    'user_identifier' => $userIdentifier,
+                    'client_id' => $clientDbId,
+                ]);
+
+                return;
+            }
+            throw $e;
+        }
 
         $this->logOauth()->info('user client authorized', [
             'user_identifier' => $userIdentifier,

@@ -14,6 +14,7 @@ use Amtgard\IdP\Persistence\Server\Entities\OAuth\OAuthClient;
 use Amtgard\IdP\Persistence\Server\Entities\Repository\Client;
 use Amtgard\IdP\Persistence\Server\Entities\Repository\ClientAccess;
 use Amtgard\IdP\Utility\Log\UsesIdpLogging;
+use Amtgard\IdP\Utility\Security\RedirectValidator;
 use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Repositories\ClientRepositoryInterface;
 use Optional\Optional;
@@ -133,6 +134,13 @@ class ClientRepository extends Repository implements EntityRepositoryInterface, 
                 if (!is_array($redirectUris)) {
                     $redirectUris = [$client->getRedirectUri()];
                 }
+                // Defense in depth (blocker 5): a legacy/backslash
+                // URI in the row never reaches League matching.
+                $redirectUris = array_values(array_filter(
+                    $redirectUris,
+                    static fn ($uri): bool => is_string($uri)
+                        && RedirectValidator::isValidClientRedirectUri($uri)
+                ));
 
                 return OAuthClient::builder()
                     ->clientEntity($client)

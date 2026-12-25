@@ -24,6 +24,13 @@ class OAuthUser implements UserEntityInterface, ClaimSetInterface
 
     private UserEntity $userEntity;
 
+    /**
+     * Resolved public primary-home domain (design §5), set by
+     * IdentityRepository only when visibility is public and the host
+     * is active; null omits the amtgard_primary_home claim.
+     */
+    private ?string $primaryHomeDomain = null;
+
     public function attachedUserEntity(): ?UserEntity
     {
         return Optional::of($this)
@@ -41,6 +48,6 @@ class OAuthUser implements UserEntityInterface, ClaimSetInterface
             return [];
         }
 
-        return OidcClaimFactory::fromUser($user);
+        return OidcClaimFactory::fromUser($user, $this->primaryHomeDomain);
     }
 }

@@ -35,6 +35,7 @@
                     <th class="hidden md:table-cell py-2 px-2 border-b text-left w-1/6">Client Secret</th>
                     <th class="hidden md:table-cell py-2 px-2 border-b text-center w-24">Confidential</th>
                     <th class="hidden md:table-cell py-2 px-2 border-b text-center w-24">Dev</th>
+                    <th class="hidden md:table-cell py-2 px-2 border-b text-center w-24">Username Claim</th>
                     <th class="py-2 px-2 border-b text-center w-20 md:w-16">Actions</th>
                 </tr>
             </thead>
@@ -42,7 +43,7 @@
                 {% if isAdminView %}
                 <tr class="bg-gray-50">
                     <td class="py-2 px-2 border-b text-gray-500 italic md:hidden">New client</td>
-                    <td class="hidden md:table-cell py-2 px-2 border-b text-gray-500 italic" colspan="5">New client</td>
+                    <td class="hidden md:table-cell py-2 px-2 border-b text-gray-500 italic" colspan="6">New client</td>
                     <td class="py-2 px-2 border-b text-center whitespace-nowrap">
                         <button type="button" onclick="openAddClient()" class="inline-block w-20 text-center bg-green-500 hover:bg-green-600 text-white px-2 py-1 rounded text-sm whitespace-nowrap">
                             <i class="fas fa-plus"></i> Add
@@ -70,6 +71,13 @@
                             <span class="text-gray-300"><i class="fas fa-minus"></i></span>
                         {% endif %}
                     </td>
+                    <td class="hidden md:table-cell py-2 px-2 border-b text-center">
+                        {% if client.requiresUsernameClaim %}
+                            <span class="text-green-600"><i class="fas fa-check"></i></span>
+                        {% else %}
+                            <span class="text-gray-300"><i class="fas fa-minus"></i></span>
+                        {% endif %}
+                    </td>
                     <td class="py-2 px-2 border-b text-center whitespace-nowrap">
                         <button
                             type="button"
@@ -82,6 +90,7 @@
                                 redirectUri: client.redirectUri,
                                 isConfidential: client.isConfidential,
                                 isDev: client.isDev,
+                                requiresUsernameClaim: client.requiresUsernameClaim,
                                 iamService: client.iamService,
                                 iamServiceFormat: client.iamServiceFormat,
                                 accessUsers: client.accessUsers|default([])
@@ -154,6 +163,13 @@
                     <label for="client-dev" class="text-sm font-medium text-gray-700">Dev</label>
                 </div>
                 <div>
+                    <div class="flex items-center gap-2">
+                        <input type="checkbox" id="client-requires-username-claim" name="requires_username_claim" value="1">
+                        <label for="client-requires-username-claim" class="text-sm font-medium text-gray-700">Requires Username Claim</label>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">Users must claim their canonical username before this client can complete authorization.</p>
+                </div>
+                <div>
                     <label for="client-iam-service" class="block text-sm font-medium text-gray-700 mb-1">IAM Service</label>
                     <input type="text" id="client-iam-service" name="iam_service" placeholder="Unique IAM namespace" class="w-full px-2 py-1 border rounded">
                 </div>
@@ -222,7 +238,7 @@
     const viewMode = {{ viewMode|default('admin')|json_encode|raw }};
     const csrfToken = {{ csrf_token()|json_encode|raw }};
     const readonlyFieldIds = ['client-name', 'client-id', 'client-secret'];
-    const checkboxFieldIds = ['client-confidential', 'client-dev'];
+    const checkboxFieldIds = ['client-confidential', 'client-dev', 'client-requires-username-claim'];
     let accessUsers = [];
     let accessClientId = null;
     let accessClientName = '';
@@ -443,6 +459,7 @@
         setFormValue('client-redirect-uri', '');
         setFormChecked('client-confidential', false);
         setFormChecked('client-dev', false);
+        setFormChecked('client-requires-username-claim', false);
         setFormValue('client-iam-service', '');
         setFormValue('client-iam-format', '');
         setOperatorFieldState();
@@ -466,6 +483,7 @@
         setFormValue('client-redirect-uri', client.redirectUri);
         setFormChecked('client-confidential', client.isConfidential);
         setFormChecked('client-dev', client.isDev);
+        setFormChecked('client-requires-username-claim', client.requiresUsernameClaim);
         setFormValue('client-iam-service', client.iamService);
         setFormValue('client-iam-format', client.iamServiceFormat);
         setOperatorFieldState();

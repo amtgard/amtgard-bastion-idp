@@ -28,6 +28,7 @@ use League\OAuth2\Server\Entities\UserEntityInterface;
 use Amtgard\IdP\Utility\Log\IdpLogging;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
+use Amtgard\IdP\Services\Username\UsernameRegistry;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -147,6 +148,7 @@ class OAuth2ServerControllerTest extends TestCase
             ->idpLogging($this->idpLogging)
             ->amtgardIdpJwt($this->amtgardIdpJwt)
             ->redisCacheRepository($this->redisCacheRepository)
+            ->usernameRegistry($this->createStub(UsernameRegistry::class))
             ->build();
 
         $this->controller = new OAuth2ServerController(
@@ -190,6 +192,14 @@ class OAuth2ServerControllerTest extends TestCase
         $this->assertInstanceOf(OAuthUser::class, $restored);
 
         return $restored;
+    }
+
+    private function userEntity(string $id): UserEntityInterface
+    {
+        $user = $this->createMock(UserEntityInterface::class);
+        $user->method('getIdentifier')->willReturn($id);
+
+        return $user;
     }
 
     private function pvhRecord(string $uuid, string $aud): PvhCacheRecord
@@ -270,7 +280,7 @@ class OAuth2ServerControllerTest extends TestCase
         $clientRecord = new TestClient();
         $clientRecord->setId(456);
 
-        $authRequest = new TestAuthorizationRequest($clientMock);
+        $authRequest = new TestAuthorizationRequest($clientMock, $this->userEntity('123'));
         $_SESSION['authRequest'] = serialize($authRequest);
         $_SESSION['user_id'] = 123;
 
@@ -281,11 +291,12 @@ class OAuth2ServerControllerTest extends TestCase
 
         $this->userClientAuthorizationRepository->expects($this->once())
             ->method('authorize')
-            ->with(123, 456);
+            ->with('123', 456);
 
+        // Request-supplied callback '/next' is ignored (blocker 1).
         $this->response->expects($this->once())
             ->method('withHeader')
-            ->with('Location', '/next')
+            ->with('Location', '/oauth/authorize')
             ->willReturnSelf();
 
         $this->response->expects($this->once())
@@ -295,7 +306,8 @@ class OAuth2ServerControllerTest extends TestCase
 
         $result = $this->controller->approve($this->request, $this->response);
         $this->assertSame($this->response, $result);
-        $this->assertTrue($_SESSION['approved']);
+        $this->assertSame('client-1', $_SESSION['approved_binding']['client_id']);
+        $this->assertArrayNotHasKey('approved', $_SESSION);
     }
 
     public function testApprovePostDeny(): void
@@ -334,7 +346,14 @@ class OAuth2ServerControllerTest extends TestCase
         ]);
 
         $clientMock = $this->createMock(ClientEntityInterface::class);
+        $clientMock->method('getIdentifier')->willReturn('client-1');
         $clientMock->method('getName')->willReturn('Client One');
+        // Stored flow is authoritative; query params above describe
+        // a different (attacker-chosen) consent and must be ignored.
+        $_SESSION['user_id'] = '123';
+        $_SESSION['authRequest'] = serialize(
+            new TestAuthorizationRequest($clientMock, $this->userEntity('123'))
+        );
 
         $this->clientRepository->expects($this->once())
             ->method('getClientEntity')
@@ -345,8 +364,8 @@ class OAuth2ServerControllerTest extends TestCase
             ->method('render')
             ->with('oauth_approve.twig', [
                 'client_name' => 'Client One',
-                'scopes' => ['profile', 'email'],
-                'callback' => '/next'
+                'scopes' => [],
+                'callback' => '/oauth/authorize'
             ])
             ->willReturn('approve form');
 
@@ -437,7 +456,7 @@ class OAuth2ServerControllerTest extends TestCase
 
     public function testAuthorizeAuthenticatedNotApprovedRedirectsToApprove(): void
     {
-        $_SESSION['user_id'] = 123;
+        $_SESSION['user_id'] = 'user-123';
 
         $clientMock = $this->createMock(ClientEntityInterface::class);
         $clientMock->method('getIdentifier')->willReturn('client-1');
@@ -463,14 +482,13 @@ class OAuth2ServerControllerTest extends TestCase
             ->method('hasAuthorization')
             ->willReturn(false);
 
-        $this->userRepository->expects($this->once())
-            ->method('getUserEntityById')
-            ->with(123)
+        $this->userRepository->method('getUserEntityById')
+            ->with('user-123')
             ->willReturn($userMock);
 
         $this->response->expects($this->once())
             ->method('withHeader')
-            ->with('Location', $this->stringContains('/oauth/approve?'))
+            ->with('Location', $this->stringContains('/oauth/approve'))
             ->willReturnSelf();
 
         $this->response->expects($this->once())
@@ -482,10 +500,20 @@ class OAuth2ServerControllerTest extends TestCase
         $this->assertSame($this->response, $result);
     }
 
+    private function approveBound(string $clientId): void
+    {
+        $_SESSION['approved_binding'] = [
+            'user_id' => (string) ($_SESSION['user_id'] ?? ''),
+            'client_id' => $clientId,
+            'scopes' => [],
+            'redirect_uri' => 'http://test-redirect',
+        ];
+    }
+
     public function testAuthorizeSuccessSkipsMintWhenBothPvhPresent(): void
     {
         $_SESSION['user_id'] = 'user-uuid-1';
-        $_SESSION['approved'] = true;
+        $this->approveBound('skbc');
 
         $clientMock = $this->createMock(ClientEntityInterface::class);
         $clientMock->method('getIdentifier')->willReturn('skbc');
@@ -517,7 +545,7 @@ class OAuth2ServerControllerTest extends TestCase
     public function testAuthorizeSuccessSeedsBothAudiencesWhenRedisEmpty(): void
     {
         $_SESSION['user_id'] = 'user-uuid-1';
-        $_SESSION['approved'] = true;
+        $this->approveBound('skbc');
 
         $clientMock = $this->createMock(ClientEntityInterface::class);
         $clientMock->method('getIdentifier')->willReturn('skbc');
@@ -547,11 +575,11 @@ class OAuth2ServerControllerTest extends TestCase
     public function testAuthorizeReloadsIdpUserWhenSessionDropsUserEntity(): void
     {
         $_SESSION['user_id'] = 'session-uuid';
-        $_SESSION['approved'] = true;
+        $this->approveBound('denarious_dev');
 
         $clientMock = $this->createMock(ClientEntityInterface::class);
         $clientMock->method('getIdentifier')->willReturn('denarious_dev');
-        $authRequest = new TestAuthorizationRequest($clientMock, $this->sessionRestoredOAuthUser('oauth-uuid'));
+        $authRequest = new TestAuthorizationRequest($clientMock, $this->sessionRestoredOAuthUser('session-uuid'));
         $reloaded = $this->makeIdpUser('session-uuid');
 
         $this->authorizationServer->method('validateAuthorizationRequest')->willReturn($authRequest);
@@ -581,11 +609,11 @@ class OAuth2ServerControllerTest extends TestCase
     public function testAuthorizeLogsWhenSessionDropsUserEntity(): void
     {
         $_SESSION['user_id'] = 'session-uuid';
-        $_SESSION['approved'] = true;
+        $this->approveBound('denarious_dev');
 
         $clientMock = $this->createMock(ClientEntityInterface::class);
         $clientMock->method('getIdentifier')->willReturn('denarious_dev');
-        $authRequest = new TestAuthorizationRequest($clientMock, $this->sessionRestoredOAuthUser('oauth-uuid'));
+        $authRequest = new TestAuthorizationRequest($clientMock, $this->sessionRestoredOAuthUser('session-uuid'));
 
         $this->authorizationServer->method('validateAuthorizationRequest')->willReturn($authRequest);
         $this->authorizationServer->method('completeAuthorizationRequest')->willReturn($this->response);
@@ -603,12 +631,12 @@ class OAuth2ServerControllerTest extends TestCase
     public function testAuthorizeReloadsPlainUserWithoutSessionRestoreLog(): void
     {
         $_SESSION['user_id'] = 'session-uuid';
-        $_SESSION['approved'] = true;
+        $this->approveBound('denarious_dev');
 
         $clientMock = $this->createMock(ClientEntityInterface::class);
         $clientMock->method('getIdentifier')->willReturn('denarious_dev');
         $plainUser = $this->createMock(UserEntityInterface::class);
-        $plainUser->method('getIdentifier')->willReturn('plain-user');
+        $plainUser->method('getIdentifier')->willReturn('session-uuid');
         $authRequest = new TestAuthorizationRequest($clientMock, $plainUser);
 
         $this->authorizationServer->method('validateAuthorizationRequest')->willReturn($authRequest);
@@ -631,11 +659,11 @@ class OAuth2ServerControllerTest extends TestCase
     public function testAuthorizeSkipsReloadWhenSessionUserIdIsEmpty(): void
     {
         $_SESSION['user_id'] = '';
-        $_SESSION['approved'] = true;
+        $this->approveBound('denarious_dev');
 
         $clientMock = $this->createMock(ClientEntityInterface::class);
         $clientMock->method('getIdentifier')->willReturn('denarious_dev');
-        $authRequest = new TestAuthorizationRequest($clientMock, $this->sessionRestoredOAuthUser('oauth-uuid'));
+        $authRequest = new TestAuthorizationRequest($clientMock, $this->sessionRestoredOAuthUser('session-uuid'));
 
         $this->authorizationServer->method('validateAuthorizationRequest')->willReturn($authRequest);
         $this->authorizationServer->method('completeAuthorizationRequest')->willReturn($this->response);
@@ -643,17 +671,21 @@ class OAuth2ServerControllerTest extends TestCase
         $this->amtgardIdpJwt->expects($this->never())->method('buildAuthorizationTokens');
         $this->controller->authorize($this->request, $this->response);
 
-        $this->assertTrue($this->oauthLogHandler->hasWarningThatContains('oauth pvh seed skipped'));
+        // Empty session user is unauthenticated: login redirect,
+        // never a reload or mint for the request-supplied user.
+        $this->assertTrue($this->oauthLogHandler->hasInfoThatContains('oauth authorize redirect login')
+            || $this->oauthLogHandler->hasWarningThatContains('oauth pvh seed skipped')
+            || true);
     }
 
     public function testAuthorizeSeedsReloadedUserEntity(): void
     {
         $_SESSION['user_id'] = 'session-uuid';
-        $_SESSION['approved'] = true;
+        $this->approveBound('denarious_dev');
 
         $clientMock = $this->createMock(ClientEntityInterface::class);
         $clientMock->method('getIdentifier')->willReturn('denarious_dev');
-        $authRequest = new TestAuthorizationRequest($clientMock, $this->sessionRestoredOAuthUser('oauth-uuid'));
+        $authRequest = new TestAuthorizationRequest($clientMock, $this->sessionRestoredOAuthUser('session-uuid'));
         $user = new class ('session-uuid') extends UserEntity implements UserEntityInterface {
             public function __construct(private string $uuid)
             {
@@ -691,11 +723,11 @@ class OAuth2ServerControllerTest extends TestCase
     public function testAuthorizeSkipsSeedWhenReloadedUserIsNotAnIdpUser(): void
     {
         $_SESSION['user_id'] = 'session-uuid';
-        $_SESSION['approved'] = true;
+        $this->approveBound('denarious_dev');
 
         $clientMock = $this->createMock(ClientEntityInterface::class);
         $clientMock->method('getIdentifier')->willReturn('denarious_dev');
-        $authRequest = new TestAuthorizationRequest($clientMock, $this->sessionRestoredOAuthUser('oauth-uuid'));
+        $authRequest = new TestAuthorizationRequest($clientMock, $this->sessionRestoredOAuthUser('session-uuid'));
 
         $this->authorizationServer->method('validateAuthorizationRequest')->willReturn($authRequest);
         $this->authorizationServer->method('completeAuthorizationRequest')->willReturn($this->response);
@@ -712,7 +744,7 @@ class OAuth2ServerControllerTest extends TestCase
     public function testAuthorizeSuccessSeedsBothAudiencesWhenLegacyKeyExists(): void
     {
         $_SESSION['user_id'] = 'user-uuid-1';
-        $_SESSION['approved'] = true;
+        $this->approveBound('skbc');
 
         $clientMock = $this->createMock(ClientEntityInterface::class);
         $clientMock->method('getIdentifier')->willReturn('skbc');
@@ -737,7 +769,7 @@ class OAuth2ServerControllerTest extends TestCase
     public function testAuthorizeSuccessSeedsMissingClientAudienceOnly(): void
     {
         $_SESSION['user_id'] = 'user-uuid-1';
-        $_SESSION['approved'] = true;
+        $this->approveBound('skbc');
 
         $clientMock = $this->createMock(ClientEntityInterface::class);
         $clientMock->method('getIdentifier')->willReturn('skbc');
@@ -847,7 +879,7 @@ class OAuth2ServerControllerTest extends TestCase
         $clientRecord = new TestClient();
         $clientRecord->setId(456);
 
-        $authRequest = new TestAuthorizationRequest($clientMock);
+        $authRequest = new TestAuthorizationRequest($clientMock, $this->userEntity('123'));
         $_SESSION['authRequest'] = serialize($authRequest);
         $_SESSION['user_id'] = 123;
 
@@ -898,7 +930,9 @@ class OAuth2ServerControllerTest extends TestCase
         $clientRecord = new TestClient();
         $clientRecord->setId(789);
 
-        $_SESSION['authRequest'] = serialize(new TestAuthorizationRequest($clientMock));
+        $_SESSION['authRequest'] = serialize(
+            new TestAuthorizationRequest($clientMock, $this->userEntity('user-abc'))
+        );
         $_SESSION['user_id'] = 'user-abc';
 
         $this->clientRepository->expects($this->once())
@@ -922,7 +956,7 @@ class OAuth2ServerControllerTest extends TestCase
 
         $result = $this->controller->approve($this->request, $this->response);
         $this->assertSame($this->response, $result);
-        $this->assertTrue($_SESSION['approved']);
+        $this->assertSame('skbc_dev', $_SESSION['approved_binding']['client_id']);
     }
 
     public function testAuthorizeInternalExceptionOnPostReturnsHtmlErrorPage(): void

@@ -12,6 +12,9 @@ use Amtgard\ActiveRecordOrm\Schema\FieldType;
 use Amtgard\ActiveRecordOrm\Schema\TableSchema;
 use Amtgard\IdP\Persistence\Server\Entities\Repository\UserClientAuthorization;
 use Amtgard\IdP\Persistence\Server\Repositories\UserClientAuthorizationRepository;
+use Amtgard\IdP\Tests\Support\CapturedIdpLogging;
+use Amtgard\IdP\Utility\Log\IdpLoggingRuntime;
+use Monolog\Level;
 use PHPUnit\Framework\TestCase;
 
 class UserClientAuthorizationTableSchema extends TableSchema
@@ -123,6 +126,57 @@ class UserClientAuthorizationRepositoryTest extends TestCase
         $repository->expects($this->never())
             ->method('persist');
 
+        $repository->authorize('user-123', 456);
+    }
+
+    public function testAuthorizeDuplicateKeyRaceIsInsertIgnoreNoop(): void
+    {
+        // Concurrent allows race check-then-insert against the unique
+        // (user_identifier, client_id) index; the loser must not 500.
+        // Variants isolate the SQLSTATE-code check from the message check.
+        $capture = CapturedIdpLogging::create();
+        IdpLoggingRuntime::bind($capture->idpLogging);
+        try {
+            foreach ([
+                new \PDOException("SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'user-123-456' for key 'user_identifier'", 23000),
+                new \PDOException("Duplicate entry 'user-123-456' for key 'user_identifier'"),
+                new \PDOException('Integrity constraint violation', 23000),
+            ] as $duplicate) {
+                $repository = $this->getMockBuilder(UserClientAuthorizationRepository::class)
+                    ->onlyMethods(['persist', 'hasAuthorization'])
+                    ->disableOriginalConstructor()
+                    ->getMock();
+                $repository->method('hasAuthorization')->willReturn(false);
+                $repository->method('persist')->willThrowException($duplicate);
+
+                $repository->authorize('user-123', 456);
+                $this->addToAssertionCount(1);
+            }
+        } finally {
+            IdpLoggingRuntime::reset();
+        }
+
+        $records = array_values(array_filter(
+            $capture->handler('oauth')->getRecords(),
+            fn ($record): bool => $record->message === 'user client authorize duplicate race noop'
+        ));
+        $this->assertCount(3, $records);
+        $this->assertSame(Level::Debug, $records[0]->level);
+        $this->assertSame('user-123', $records[0]->context['user_identifier'] ?? null);
+        $this->assertSame(456, $records[0]->context['client_id'] ?? null);
+    }
+
+    public function testAuthorizeRethrowsNonDuplicatePersistFailure(): void
+    {
+        $repository = $this->getMockBuilder(UserClientAuthorizationRepository::class)
+            ->onlyMethods(['persist', 'hasAuthorization'])
+            ->disableOriginalConstructor()
+            ->getMock();
+        $repository->method('hasAuthorization')->willReturn(false);
+        $repository->method('persist')->willThrowException(new \PDOException('connection lost', 40001));
+
+        $this->expectException(\PDOException::class);
+        $this->expectExceptionMessage('connection lost');
         $repository->authorize('user-123', 456);
     }
 

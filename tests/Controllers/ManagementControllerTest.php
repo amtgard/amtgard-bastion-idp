@@ -40,6 +40,7 @@ class TestTableSchema extends TableSchema
             'redirect_uri' => FieldDefinition::builder()->name('redirect_uri')->type(FieldType::STRING)->build(),
             'is_confidential' => FieldDefinition::builder()->name('is_confidential')->type(FieldType::BOOL)->build(),
             'is_dev' => FieldDefinition::builder()->name('is_dev')->type(FieldType::BOOL)->build(),
+            'requires_username_claim' => FieldDefinition::builder()->name('requires_username_claim')->type(FieldType::BOOL)->build(),
             'iam_service' => FieldDefinition::builder()->name('iam_service')->type(FieldType::STRING)->build(),
             'iam_service_format' => FieldDefinition::builder()->name('iam_service_format')->type(FieldType::STRING)->build(),
         ];
@@ -173,6 +174,7 @@ class ManagementControllerTest extends TestCase
             public function getRedirectUri(): string { return 'http://redirect-1'; }
             public function getIsConfidential(): bool { return false; }
             public function getIsDev(): bool { return false; }
+            public function getRequiresUsernameClaim(): bool { return true; }
             public function getIamService(): ?string { return null; }
             public function getIamServiceFormat(): ?string { return null; }
         };
@@ -206,6 +208,7 @@ class ManagementControllerTest extends TestCase
                     && $context['clients'][0]['identifier'] === 'client-1'
                     && $context['viewMode'] === 'admin'
                     && $context['error'] === 'iam_format'
+                    && $context['clients'][0]['requiresUsernameClaim'] === true
                     && $context['clients'][0]['accessUsers'][0]['email'] === 'owner@example.com';
             }))
             ->willReturn('clients HTML');
@@ -226,7 +229,7 @@ class ManagementControllerTest extends TestCase
                 'client_id' => 'new-client',
                 'client_secret' => 'secret-key',
                 'name' => 'New Client',
-                'redirect_uri' => 'http://new-redirect',
+                'redirect_uri' => 'https://new-redirect.example.com/cb',
                 'is_confidential' => 'on'
             ]);
 
@@ -250,7 +253,7 @@ class ManagementControllerTest extends TestCase
             ->identifier('old-client')
             ->clientSecret('old-secret')
             ->name('Old Name')
-            ->redirectUri('http://old-redirect')
+            ->redirectUri('https://old-redirect.example.com/cb')
             ->isConfidential(false)
             ->isDev(false)
             ->build();
@@ -266,7 +269,7 @@ class ManagementControllerTest extends TestCase
                 'client_id' => 'updated-client',
                 'client_secret' => 'new-secret',
                 'name' => 'Updated Name',
-                'redirect_uri' => 'http://new-redirect'
+                'redirect_uri' => 'https://new-redirect.example.com/cb'
             ]);
 
         $this->response->expects($this->once())
@@ -287,13 +290,108 @@ class ManagementControllerTest extends TestCase
         $this->assertEquals('new-secret', $client->getClientSecret());
     }
 
+    public function testCreateClientWithRequiresUsernameClaim(): void
+    {
+        $this->request->method('getParsedBody')->willReturn([
+            'client_id' => 'gated-client',
+            'client_secret' => 'secret-key',
+            'name' => 'Gated Client',
+            'redirect_uri' => 'https://gated-redirect.example.com/cb',
+            'is_confidential' => '1',
+            'requires_username_claim' => '1',
+        ]);
+        $this->auditLogger->expects($this->once())
+            ->method('info')
+            ->with('management oauth client created', $this->callback(function (array $context): bool {
+                return $context['client_id'] === 'gated-client'
+                    && $context['requires_username_claim'] === true;
+            }));
+
+        $this->controller->createClient($this->request, $this->response);
+    }
+
+    public function testCreateClientDefaultsRequiresUsernameClaimOff(): void
+    {
+        $this->request->method('getParsedBody')->willReturn([
+            'client_id' => 'plain-client',
+            'client_secret' => 'secret-key',
+            'name' => 'Plain Client',
+            'redirect_uri' => 'https://plain-redirect.example.com/cb',
+        ]);
+        $this->auditLogger->expects($this->once())
+            ->method('info')
+            ->with('management oauth client created', $this->callback(function (array $context): bool {
+                return $context['requires_username_claim'] === false;
+            }));
+
+        $this->controller->createClient($this->request, $this->response);
+    }
+
+    public function testUpdateClientEnablesRequiresUsernameClaim(): void
+    {
+        $client = Client::builder()
+            ->identifier('old-client')
+            ->clientSecret('old-secret')
+            ->name('Old Name')
+            ->redirectUri('https://old-redirect.example.com/cb')
+            ->isConfidential(true)
+            ->isDev(false)
+            ->requiresUsernameClaim(false)
+            ->build();
+        $this->clientRepository->method('fetch')->willReturn($client);
+        $this->request->method('getParsedBody')->willReturn([
+            'client_id' => 'old-client',
+            'client_secret' => 'old-secret',
+            'name' => 'Old Name',
+            'redirect_uri' => 'https://old-redirect.example.com/cb',
+            'is_confidential' => '1',
+            'requires_username_claim' => '1',
+        ]);
+        $this->auditLogger->expects($this->once())
+            ->method('info')
+            ->with('management oauth client updated', $this->callback(function (array $context): bool {
+                return $context['requires_username_claim'] === true;
+            }));
+
+        $this->controller->updateClient($this->request, $this->response, 5);
+
+        $this->assertTrue($client->getRequiresUsernameClaim());
+        $this->assertTrue($client->getInternalEntity()->getChanges()['requires_username_claim']);
+    }
+
+    public function testUpdateClientDisablesRequiresUsernameClaimWhenUnchecked(): void
+    {
+        $client = Client::builder()
+            ->identifier('old-client')
+            ->clientSecret('old-secret')
+            ->name('Old Name')
+            ->redirectUri('https://old-redirect.example.com/cb')
+            ->isConfidential(true)
+            ->isDev(false)
+            ->requiresUsernameClaim(true)
+            ->build();
+        $this->clientRepository->method('fetch')->willReturn($client);
+        $this->request->method('getParsedBody')->willReturn([
+            'client_id' => 'old-client',
+            'client_secret' => 'old-secret',
+            'name' => 'Old Name',
+            'redirect_uri' => 'https://old-redirect.example.com/cb',
+            'is_confidential' => '1',
+        ]);
+
+        $this->controller->updateClient($this->request, $this->response, 5);
+
+        $this->assertFalse($client->getRequiresUsernameClaim());
+        $this->assertFalse($client->getInternalEntity()->getChanges()['requires_username_claim']);
+    }
+
     public function testUpdateClientPersistsIamNamespaceOnExistingClient(): void
     {
         $client = Client::builder()
             ->identifier('old-client')
             ->clientSecret('old-secret')
             ->name('Old Name')
-            ->redirectUri('http://old-redirect')
+            ->redirectUri('https://old-redirect.example.com/cb')
             ->isConfidential(true)
             ->isDev(false)
             ->build();
@@ -303,7 +401,7 @@ class ManagementControllerTest extends TestCase
             'client_id' => 'old-client',
             'client_secret' => 'old-secret',
             'name' => 'Old Name',
-            'redirect_uri' => 'http://old-redirect',
+            'redirect_uri' => 'https://old-redirect.example.com/cb',
             'is_confidential' => '1',
             'iam_service' => 'Skbc',
             'iam_service_format' => '["Configuration","Kingdom"]',
@@ -326,7 +424,7 @@ class ManagementControllerTest extends TestCase
             ->identifier('old-client')
             ->clientSecret('old-secret')
             ->name('Old Name')
-            ->redirectUri('http://old-redirect')
+            ->redirectUri('https://old-redirect.example.com/cb')
             ->isConfidential(true)
             ->isDev(false)
             ->build();
@@ -336,7 +434,7 @@ class ManagementControllerTest extends TestCase
             'client_id' => 'old-client',
             'client_secret' => 'old-secret',
             'name' => 'Old Name',
-            'redirect_uri' => 'http://old-redirect',
+            'redirect_uri' => 'https://old-redirect.example.com/cb',
             'iam_service' => 'Skbc',
             'iam_service_format' => 'Configuration, Kingdom',
         ]);
@@ -356,7 +454,7 @@ class ManagementControllerTest extends TestCase
             'client_id' => 'old-client',
             'client_secret' => 'old-secret',
             'name' => 'Old Name',
-            'redirect_uri' => 'http://old-redirect',
+            'redirect_uri' => 'https://old-redirect.example.com/cb',
             'iam_service' => 'Skbc',
             'iam_service_format' => '["Configuration",""]',
         ]);
@@ -380,7 +478,7 @@ class ManagementControllerTest extends TestCase
             'client_id' => 'old-client',
             'client_secret' => 'old-secret',
             'name' => 'Old Name',
-            'redirect_uri' => 'http://old-redirect',
+            'redirect_uri' => 'https://old-redirect.example.com/cb',
             'iam_service' => 'Kingdom',
             'iam_service_format' => '["Configuration","Kingdom"]',
         ]);

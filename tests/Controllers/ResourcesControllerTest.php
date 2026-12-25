@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Amtgard\IdP\Tests\Controllers;
 
+use Amtgard\IdP\Tests\Support\PrimaryHomeTestFactory;
+
 use Amtgard\ActiveRecordOrm\Repository\Database;
 use Amtgard\IdP\Controllers\Resource\ResourcesController;
 use Amtgard\IdP\Models\AmtgardIdpJwt;
@@ -53,6 +55,7 @@ class TestResourcesUserEntity extends UserEntity
     }
 
     public function getUserId(): string { return (string) $this->testUserId; }
+    public function getUsername(): ?string { return 'canonical-handle'; }
     public function getEmail(): string { return $this->testEmail; }
     public function getFullName(): string { return $this->testFullName; }
     public function getId(): int { return $this->testUserId; }
@@ -184,6 +187,7 @@ class ResourcesControllerTest extends TestCase
             $this->orkLinkTokenService,
             $this->emailMigration,
             $this->orkClaimSendNonces,
+            PrimaryHomeTestFactory::create(),
         );
     }
 
@@ -271,6 +275,7 @@ class ResourcesControllerTest extends TestCase
             ->method('render')
             ->with('profile.twig', $this->callback(function ($context) {
                 return $context['isAdmin'] === true &&
+                       $context['canonicalUsername'] === 'canonical-handle' &&
                        $context['hasClientAccess'] === true &&
                        $context['avatarUrl'] === 'http://avatar' &&
                        $context['error'] === 'some_error' &&
@@ -1266,6 +1271,7 @@ class ResourcesControllerTest extends TestCase
             $this->orkLinkTokenService,
             $this->emailMigration,
             $this->orkClaimSendNonces,
+            PrimaryHomeTestFactory::create(),
         );
         $this->controller->completeOrkClaim($this->request, $this->response);
         $this->assertArrayNotHasKey('redirect', $_SESSION);
@@ -1303,6 +1309,7 @@ class ResourcesControllerTest extends TestCase
             $this->orkLinkTokenService,
             $this->emailMigration,
             $this->orkClaimSendNonces,
+            PrimaryHomeTestFactory::create(),
         );
         $this->controller->completeOrkClaim($this->request, $this->response);
     }

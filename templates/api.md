@@ -181,7 +181,7 @@ Public `GET`s. `Cache-Control: public, max-age=3600`. URLs are the issuer plus t
   "scopes_supported": ["openid", "profile", "email"],
   "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
   "code_challenge_methods_supported": ["S256"],
-  "claims_supported": ["sub", "iss", "aud", "exp", "iat", "nonce", "email", "name", "preferred_username", "updated_at"]
+  "claims_supported": ["sub", "iss", "aud", "exp", "iat", "nonce", "email", "name", "preferred_username", "amtgard_primary_home", "updated_at"]
 }
 ```
 
@@ -200,7 +200,8 @@ Verify the RS256 `id_token` against JWKS. Check `iss`, `aud` (your `client_id`),
 | `nonce` | — | Authorization-code `id_token` only. Omitted after refresh |
 | `email` | `email` | `users.email` when set |
 | `name` | `profile` | First and last name when either is non-empty |
-| `preferred_username` | `profile` | `users.username` when non-empty |
+| `preferred_username` | `openid` | Canonical username when claimed (identity claim, not profile-gated) |
+| `amtgard_primary_home` | `openid` | Primary host domain, only when the user made it public and the host is active; private is never emitted |
 | `updated_at` | `profile` | `users.updated_at` as a Unix timestamp when set |
 
 Absent claims are omitted. `email_verified`, `picture`, `orkid`, `orkuser`, `policy`, `pvh`, and `client_metadata` are never on the `id_token`.

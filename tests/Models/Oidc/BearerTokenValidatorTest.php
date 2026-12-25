@@ -96,6 +96,46 @@ class BearerTokenValidatorTest extends TestCase
         );
     }
 
+    public function testValidatorsRejectRegistryAndIdTokenConfusion(): void
+    {
+        $validator = new Es256BearerTokenValidator(
+            $this->repository(),
+            OidcFixtureKeys::publicEcPem()
+        );
+        $now = time();
+        $base = [
+            'aud' => 'client-1', 'jti' => 'jti-access-token',
+            'sub' => 'user-1', 'iat' => $now, 'nbf' => $now,
+            'exp' => $now + 3600, 'scopes' => ['profile'],
+        ];
+        // Registry typ, even with jti and client aud.
+        $registryTyp = FirebaseJwt::encode(
+            $base, OidcFixtureKeys::privateEcPem(), 'ES256', null,
+            ['typ' => 'amtgard-host-registry+jwt'],
+        );
+        $this->assertAccessDenied(
+            fn () => $validator->validateAuthorization($this->bearerRequest($registryTyp)),
+            'Access token could not be verified'
+        );
+        // Registry aud.
+        $registryAud = FirebaseJwtTestFactory::encodeEs256(
+            array_merge($base, ['aud' => 'amtgard-host-registry'])
+        );
+        $this->assertAccessDenied(
+            fn () => $validator->validateAuthorization($this->bearerRequest($registryAud)),
+            'Access token could not be verified'
+        );
+        // No jti (id_token-shaped).
+        $noJti = $base;
+        unset($noJti['jti']);
+        $this->assertAccessDenied(
+            fn () => $validator->validateAuthorization(
+                $this->bearerRequest(FirebaseJwtTestFactory::encodeEs256($noJti))
+            ),
+            'Access token could not be verified'
+        );
+    }
+
     public function testValidatorsRejectMalformedToken(): void
     {
         $this->assertAccessDenied(

@@ -11,9 +11,15 @@ final class OidcClaimFactory
     /**
      * Identity claims for an id_token or UserInfo body. Empty keys are omitted.
      *
+     * $primaryHomeDomain is the resolved public primary-home claim value
+     * (design §5): callers pass it only when the user's visibility is
+     * public and the host is active (PrimaryHome::publicClaimDomain);
+     * null omits amtgard_primary_home entirely, so a private preference
+     * is never emitted.
+     *
      * @return array<string, int|string>
      */
-    public static function fromUser(UserEntity $user): array
+    public static function fromUser(UserEntity $user, ?string $primaryHomeDomain = null): array
     {
         $claims = [];
 
@@ -35,6 +41,11 @@ final class OidcClaimFactory
         $preferredUsername = self::nonEmptyString($user->getUsername());
         if ($preferredUsername !== null) {
             $claims['preferred_username'] = $preferredUsername;
+        }
+
+        $primaryHome = self::nonEmptyString($primaryHomeDomain);
+        if ($primaryHome !== null) {
+            $claims['amtgard_primary_home'] = $primaryHome;
         }
 
         $updatedAt = $user->getUpdatedAt();

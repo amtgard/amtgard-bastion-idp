@@ -229,12 +229,25 @@ final class AuthorizationJwtAssembler
      */
     private function baseClaims(EntityInterface $user, ?int $forClientDbId): array
     {
+        // users.username is the canonical-handle mirror (identity registry
+        // design §3.5). preferred_username is the authoritative claim;
+        // orkuser reads the same column and is a deprecated alias of it in
+        // v1 — repointing orkuser at the ORK profile username is gated on
+        // a consumer audit before any prod deploy.
+        $preferredUsername = is_string($user->username) && trim($user->username) !== ''
+            ? trim($user->username)
+            : null;
+        $this->idpLogging->app()->debug('authorization jwt preferred_username', [
+            'claimed' => $preferredUsername !== null,
+        ]);
+
         return [
             'iat' => time(),
             'sub' => $user->userId,
             'iss' => self::ISSUER,
             'orkid' => $user->orkUserId,
             'orkuser' => $user->username,
+            'preferred_username' => $preferredUsername,
             'email' => $user->email,
             'policy' => $this->userPolicy->toPolicyJson($user, $forClientDbId),
             'challenge' => $this->jwtChallenge->createChallenge($user),

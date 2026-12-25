@@ -6,7 +6,6 @@ namespace Amtgard\IdP\Controllers\Server\OAuth;
 
 use Amtgard\IdP\Persistence\Server\Repositories\UserClientAuthorizationRepository;
 use Amtgard\IdP\Utility\Log\IdpLogging;
-use Amtgard\IdP\Utility\Security\RedirectValidator;
 use Amtgard\Traits\Builder\Builder;
 use Amtgard\Traits\Builder\Getter;
 use League\OAuth2\Server\Exception\OAuthServerException;
@@ -74,40 +73,29 @@ final class OAuthApproveAction
     {
         $data = (array) $request->getParsedBody();
         $action = $data['action'] ?? null;
-        $callback = RedirectValidator::sanitize($data['callback'] ?? '/', '/');
+        // Callback is never request-supplied (blocker 1): consent
+        // always resumes the stored flow at the fixed path.
+        $callback = '/oauth/authorize';
 
         if ($action === 'allow') {
-            $this->authRequestStore->markApproved();
+            return $this->handleAllow($response, $callback);
+        }
 
-            $authRequest = $this->authRequestStore->load();
-            $clientId = null;
-            $userUuid = null;
-            if ($authRequest !== null) {
-                $clientId = $authRequest->getClient()->getIdentifier();
-
-                /** @var \Amtgard\IdP\Persistence\Server\Entities\Repository\Client $clientEntity */
-                $clientEntity = $this->clientRepository->fetchBy('identifier', $clientId);
-
-                $sessionUserId = $this->authRequestStore->sessionUserId();
-                if ($sessionUserId !== null && $clientEntity) {
-                    $this->userClientAuthorizationRepository->authorize($sessionUserId, $clientEntity->getId());
-                    $userUuid = (string) $sessionUserId;
-                    $this->idpLogging->oauth()->info('oauth approve allowed', [
-                        'client_id' => $clientId,
-                        'user_uuid' => $userUuid,
-                        'action' => 'allow',
-                    ]);
-                } else {
-                    $this->idpLogging->oauth()->warning('oauth approve allow incomplete', [
-                        'client_id' => $clientId,
-                        'has_session' => $sessionUserId !== null,
-                    ]);
-                }
-            }
+        // Identity registry M3 (design §6): deny after the flow already
+        // completed (double-submit, back button) is a no-op. The callback
+        // was delivered; clearing state here would only destroy the
+        // tombstone that absorbs the duplicate authorize resume.
+        if (!$this->authRequestStore->hasAuthRequest() && $this->authRequestStore->completedRecently()) {
+            $this->authRequestStore->clearApproval();
+            $this->idpLogging->oauth()->info('oauth approve deny after complete', [
+                'client_id' => $this->authRequestStore->completedClientId(),
+                'action' => 'deny',
+                'outcome' => 'noop_already_approved',
+            ]);
 
             return $response
                 ->withStatus(302)
-                ->withHeader('Location', $callback);
+                ->withHeader('Location', '/resources/profile?success=already_approved');
         }
 
         $this->authRequestStore->clearAuthorizationState();
@@ -120,12 +108,121 @@ final class OAuthApproveAction
             ->withHeader('Location', '/');
     }
 
+    private function handleAllow(Response $response, string $callback): Response
+    {
+        $authRequest = $this->authRequestStore->load();
+
+        if ($authRequest === null) {
+            // Identity registry M3 (design §6): allow replayed after the
+            // flow finalized (tombstone) or after approval was recorded
+            // is idempotent — same sanitized callback, no state change.
+            // The approval flag is consumed so it can never leak consent
+            // into a later flow; the tombstone stays for the duplicate
+            // authorize resume that follows the callback.
+            if ($this->authRequestStore->completedRecently() || $this->authRequestStore->isApproved()) {
+                $this->authRequestStore->clearApproval();
+                $this->idpLogging->oauth()->info('oauth approve allow replay', [
+                    'client_id' => $this->authRequestStore->completedClientId(),
+                    'action' => 'allow',
+                    'outcome' => 'already_approved',
+                ]);
+
+                return $response
+                    ->withStatus(302)
+                    ->withHeader('Location', $callback);
+            }
+
+            // No live flow and nothing completed: never set the approved
+            // flag (it would bypass consent on the next flow).
+            $this->idpLogging->oauth()->warning('oauth approve allow incomplete', [
+                'client_id' => null,
+                'has_session' => $this->authRequestStore->sessionUserId() !== null,
+                'outcome' => 'no_auth_request',
+            ]);
+
+            return $response
+                ->withStatus(302)
+                ->withHeader('Location', $callback);
+        }
+
+        $sessionUserId = $this->authRequestStore->sessionUserId();
+        $requestUserId = $authRequest->getUser()?->getIdentifier();
+        if ($sessionUserId === null || $requestUserId === null
+                || (string) $requestUserId !== $sessionUserId) {
+            // Session user != request user (blocker 2): never record
+            // consent; resume authorize, which rebinds to the
+            // session user and re-runs claim/consent gates.
+            $this->authRequestStore->clearApproval();
+            $this->idpLogging->oauth()->warning('oauth approve user mismatch', [
+                'client_id' => $authRequest->getClient()->getIdentifier(),
+                'outcome' => 'session_user_mismatch',
+            ]);
+
+            return $response->withStatus(302)->withHeader('Location', $callback);
+        }
+        $replay = $this->authRequestStore->isApprovedForRequest($authRequest, $sessionUserId);
+        $this->authRequestStore->markApprovedForRequest($authRequest, $sessionUserId);
+
+        $clientId = $authRequest->getClient()->getIdentifier();
+
+        /** @var \Amtgard\IdP\Persistence\Server\Entities\Repository\Client $clientEntity */
+        $clientEntity = $this->clientRepository->fetchBy('identifier', $clientId);
+
+        if ($clientEntity) {
+            // Insert-ignore semantics in authorize() make a double-allow
+            // (or concurrent allows) safe against the unique index.
+            $this->userClientAuthorizationRepository->authorize($sessionUserId, $clientEntity->getId());
+            $this->idpLogging->oauth()->info('oauth approve allowed', [
+                'client_id' => $clientId,
+                'user_uuid' => $sessionUserId,
+                'action' => 'allow',
+                'replay' => $replay,
+            ]);
+        } else {
+            $this->idpLogging->oauth()->warning('oauth approve allow incomplete', [
+                'client_id' => $clientId,
+                'has_session' => $sessionUserId !== null,
+                'replay' => $replay,
+            ]);
+        }
+
+        return $response
+            ->withStatus(302)
+            ->withHeader('Location', $callback);
+    }
+
     private function renderApprovalForm(Request $request, Response $response): Response
     {
-        $queryParams = $request->getQueryParams();
-        $scopeString = $queryParams['scope'] ?? '';
-        $scopes = !empty($scopeString) ? explode(',', $scopeString) : [];
-        $clientId = $queryParams['client_id'] ?? 'Unknown Application';
+        // Back-button/retry GET of the approve page after completion:
+        // the flow already succeeded, so show the notice instead of
+        // re-rendering a consent form for a delivered callback.
+        if (!$this->authRequestStore->hasAuthRequest() && $this->authRequestStore->completedRecently()) {
+            $this->idpLogging->oauth()->info('oauth approve form replay', [
+                'client_id' => $this->authRequestStore->completedClientId(),
+                'outcome' => 'already_approved',
+            ]);
+
+            return $response
+                ->withStatus(302)
+                ->withHeader('Location', '/resources/profile?success=already_approved');
+        }
+
+        // Render consent from the stored authorization request
+        // only (blocker 1): request-supplied client_id/scope/
+        // callback must never describe a different flow than the
+        // one Allow will consent.
+        $authRequest = $this->authRequestStore->load();
+        if ($authRequest === null) {
+            throw OAuthServerException::invalidRequest('auth_request');
+        }
+        $sessionUserId = $this->authRequestStore->sessionUserId();
+        $requestUserId = $authRequest->getUser()?->getIdentifier();
+        if ($sessionUserId === null || $requestUserId === null
+                || (string) $requestUserId !== $sessionUserId) {
+            return $response->withStatus(302)
+                ->withHeader('Location', '/oauth/authorize');
+        }
+        $clientId = (string) $authRequest->getClient()->getIdentifier();
         $client = $this->clientRepository->getClientEntity($clientId);
         if ($client === null) {
             $this->idpLogging->oauth()->error('oauth approve unknown client', [
@@ -134,13 +231,16 @@ final class OAuthApproveAction
 
             throw OAuthServerException::invalidClient($request);
         }
-        $callback = RedirectValidator::sanitize($queryParams['callback'] ?? '/', '/');
+        $scopes = array_map(
+            static fn ($scope): string => (string) $scope->getIdentifier(),
+            $authRequest->getScopes()
+        );
 
         $response->getBody()->write(
             $this->view->render('oauth_approve.twig', [
                 'client_name' => $client->getName(),
                 'scopes' => $scopes,
-                'callback' => $callback,
+                'callback' => '/oauth/authorize',
             ])
         );
 

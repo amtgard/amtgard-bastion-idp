@@ -92,6 +92,10 @@ class ModelsTest extends TestCase
         $this->assertIsString($jwtString);
         $this->assertIsString($compactString);
         $payload = json_decode(base64_decode(strtr(explode('.', $jwtString)[1], '-_', '+/')), true);
+        // Identity registry M1: canonical handle is authoritative; orkuser
+        // is its deprecated alias reading the same mirror column.
+        $this->assertSame('testuser', $payload['preferred_username']);
+        $this->assertSame('testuser', $payload['orkuser']);
         $this->assertSame(['tier' => 'gold'], $payload['client_metadata']);
         $this->assertSame($setup['expectedPvh'], $payload['pvh']);
 

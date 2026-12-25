@@ -102,7 +102,23 @@ final class Es256BearerTokenValidator implements AuthorizationValidatorInterface
             throw OAuthServerException::accessDenied('Access token could not be verified', null, $exception);
         }
 
+        // Token-type confusion guard (blocker 7): a host-registry
+        // JWS or an id_token signed with the same key must never
+        // validate as an access token. Access tokens carry typ
+        // JWT/at+jwt (or none from League), a jti, and an aud
+        // that is not the registry audience.
+        $typ = $token->headers()->get('typ');
+        if ($typ !== null && !in_array($typ, ['JWT', 'at+jwt'], true)) {
+            throw OAuthServerException::accessDenied('Access token could not be verified');
+        }
         $claims = $token->claims();
+        $jti = $claims->get('jti');
+        $aud = $claims->get('aud');
+        $audiences = is_array($aud) ? $aud : [$aud];
+        if (!is_string($jti) || $jti === ''
+                || in_array('amtgard-host-registry', $audiences, true)) {
+            throw OAuthServerException::accessDenied('Access token could not be verified');
+        }
 
         // Check if token has been revoked
         if ($this->accessTokenRepository->isAccessTokenRevoked($claims->get('jti'))) {

@@ -31,14 +31,27 @@
 
             <p class="mb-6 text-gray-700">To allow this access, click the "Allow" button below.</p>
 
-            <form method="POST" action="">
+            {# Disable-on-submit is progressive enhancement only (design §6):
+               approve idempotency is enforced server-side and correctness
+               never depends on this script running. #}
+            <form method="POST" action="" id="oauth-approve-form">
                 <input type="hidden" name="callback" value="{{ callback }}">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <div class="flex gap-4 justify-center">
-                    <button type="submit" name="action" value="allow" class="flex-1 bg-green-600 hover:bg-green-700 text-white font-medium py-2.5 px-4 rounded transition-colors duration-200">Allow</button>
-                    <button type="submit" name="action" value="deny" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-medium py-2.5 px-4 rounded transition-colors duration-200">Deny</button>
+                    <button type="submit" name="action" value="allow" class="flex-1 bg-green-600 hover:bg-green-700 text-white font-medium py-2.5 px-4 rounded transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed">Allow</button>
+                    <button type="submit" name="action" value="deny" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-medium py-2.5 px-4 rounded transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed">Deny</button>
                 </div>
             </form>
+            <script>
+                document.getElementById('oauth-approve-form').addEventListener('submit', function (event) {
+                    // The clicked button's name/value must ride along, so
+                    // disable after the submit is already in flight.
+                    var buttons = event.target.querySelectorAll('button[type="submit"]');
+                    setTimeout(function () {
+                        buttons.forEach(function (button) { button.disabled = true; });
+                    }, 0);
+                });
+            </script>
         </div>
     </div>
 </div>

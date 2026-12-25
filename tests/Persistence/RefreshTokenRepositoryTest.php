@@ -132,6 +132,29 @@ class RefreshTokenRepositoryTest extends TestCase
         $this->assertFalse($repository->isRefreshTokenRevoked('active-token'));
     }
 
+    public function testClaimPolicyDecision(): void
+    {
+        // Ungated clients refresh regardless of claim state.
+        $this->assertTrue(RefreshTokenRepository::claimPolicyDecision(false, null, null));
+        $this->assertTrue(RefreshTokenRepository::claimPolicyDecision(false, 'ada', 'other'));
+        // Gated clients need claim == mirror (blocker 3).
+        $this->assertTrue(RefreshTokenRepository::claimPolicyDecision(true, 'ada', 'ada'));
+        $this->assertFalse(RefreshTokenRepository::claimPolicyDecision(true, null, 'ada'));
+        $this->assertFalse(RefreshTokenRepository::claimPolicyDecision(true, '', ''));
+        $this->assertFalse(RefreshTokenRepository::claimPolicyDecision(true, 'ada', 'ada-old'));
+        $this->assertFalse(RefreshTokenRepository::claimPolicyDecision(true, 'ada', null));
+    }
+
+    public function testUnknownRefreshTokenIsRevoked(): void
+    {
+        $repository = $this->getMockBuilder(RefreshTokenRepository::class)
+            ->onlyMethods(['fetchBy'])
+            ->disableOriginalConstructor()
+            ->getMock();
+        $repository->method('fetchBy')->willReturn(null);
+        $this->assertTrue($repository->isRefreshTokenRevoked('no-such-token'));
+    }
+
     public function testDeleteExpiredAndOrphanedTokensExecuteQueries(): void
     {
         $queries = [];

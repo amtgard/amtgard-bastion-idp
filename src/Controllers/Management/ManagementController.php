@@ -16,6 +16,7 @@ use Amtgard\IdP\Services\OrkLinkTokenService;
 use Amtgard\IdP\Utility\Client\ClientIamAdminInput;
 use Amtgard\IdP\Utility\JsonResponseBody;
 use Amtgard\IdP\Utility\Log\IdpLogging;
+use Amtgard\IdP\Utility\Security\RedirectValidator;
 use League\OAuth2\Server\Repositories\AccessTokenRepositoryInterface;
 use League\OAuth2\Server\Repositories\AuthCodeRepositoryInterface;
 use League\OAuth2\Server\Repositories\ClientRepositoryInterface;
@@ -118,6 +119,11 @@ class ManagementController
         if ($iamInput instanceof Response) {
             return $iamInput;
         }
+        if (!RedirectValidator::isValidClientRedirectUri(
+                is_string($data['redirect_uri'] ?? null) ? trim($data['redirect_uri']) : null)) {
+            return $response->withHeader('Location', '/management/clients?error=redirect_uri')
+                ->withStatus(302);
+        }
 
         $client = Client::builder()
             ->identifier($data['client_id'])
@@ -126,6 +132,7 @@ class ManagementController
             ->redirectUri($data['redirect_uri'])
             ->isConfidential(isset($data['is_confidential']))
             ->isDev(isset($data['is_dev']))
+            ->requiresUsernameClaim(isset($data['requires_username_claim']))
             ->iamService($iamInput->iamService)
             ->iamServiceFormat($iamInput->iamServiceFormat)
             ->build();
@@ -135,6 +142,7 @@ class ManagementController
         $this->idpLogging->audit()->info('management oauth client created', [
             'client_id' => (string) ($data['client_id'] ?? ''),
             'is_confidential' => isset($data['is_confidential']),
+            'requires_username_claim' => isset($data['requires_username_claim']),
             'iam_service' => $iamInput->iamService,
         ]);
 
@@ -150,6 +158,11 @@ class ManagementController
         if ($iamInput instanceof Response) {
             return $iamInput;
         }
+        if (!RedirectValidator::isValidClientRedirectUri(
+                is_string($data['redirect_uri'] ?? null) ? trim($data['redirect_uri']) : null)) {
+            return $response->withHeader('Location', '/management/clients?error=redirect_uri')
+                ->withStatus(302);
+        }
 
         $client = $this->clientRepository->fetch($id);
 
@@ -164,6 +177,7 @@ class ManagementController
             $client->setRedirectUri($data['redirect_uri']);
             $client->setIsConfidential(isset($data['is_confidential']));
             $client->setIsDev(isset($data['is_dev']));
+            $client->setRequiresUsernameClaim(isset($data['requires_username_claim']));
             $client->setIamService($iamInput->iamService);
             $client->setIamServiceFormat($iamInput->iamServiceFormat);
 
@@ -171,6 +185,7 @@ class ManagementController
 
             $this->idpLogging->audit()->info('management oauth client updated', [
                 'client_id' => (string) ($data['client_id'] ?? ''),
+                'requires_username_claim' => isset($data['requires_username_claim']),
             ]);
         }
 
@@ -294,6 +309,7 @@ class ManagementController
             'redirectUri' => $client->getRedirectUri(),
             'isConfidential' => $client->getIsConfidential(),
             'isDev' => $client->getIsDev(),
+            'requiresUsernameClaim' => $client->getRequiresUsernameClaim(),
             'iamService' => $client->getIamService(),
             'iamServiceFormat' => $client->getIamServiceFormat(),
             'accessUsers' => $accessUsers,

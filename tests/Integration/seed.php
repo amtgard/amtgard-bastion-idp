@@ -74,6 +74,20 @@ $peerIamClient = Client::builder()
 
 EntityManager::getManager()->persist($peerIamClient);
 
+$gatedClient = Client::builder()
+    ->identifier(IntegFixtures::GATED_CLIENT_ID)
+    ->clientSecret(IntegFixtures::GATED_CLIENT_SECRET)
+    ->name('Integration gated client (requires username claim)')
+    ->redirectUri(IntegFixtures::GATED_REDIRECT_URI)
+    ->isConfidential(true)
+    ->isDev(true)
+    ->requiresUsernameClaim(true)
+    ->iamService(null)
+    ->iamServiceFormat(null)
+    ->build();
+
+EntityManager::getManager()->persist($gatedClient);
+
 fwrite(STDOUT, "Integ fixtures seeded (schema {$_ENV['DB_NAME']}).\n");
 
 function integApplyCliEnvironment(): void
@@ -135,6 +149,8 @@ function integPdo(): PDO
 function purgeFixtures(PDO $pdo): void
 {
     $pdo->exec('DELETE FROM mailbox_challenges');
+    purgeUsernameRegistry($pdo);
+    purgeHostRegistry($pdo);
     purgeIntegClientAuthorizations($pdo);
     purgeEphemeralIntegUsers($pdo);
 
@@ -142,6 +158,8 @@ function purgeFixtures(PDO $pdo): void
         IntegFixtures::PLAYER_EMAIL,
         IntegFixtures::ADMIN_EMAIL,
         IntegFixtures::APPLE_EMAIL,
+        // M7 synthetic seed/gate fixtures (bin/seed-synthetic.php).
+        \Amtgard\IdP\Services\Synthetic\SyntheticSeedConfig::DEFAULT_EMAIL,
     ];
     $userUuids = userUuidsForEmails($pdo, $emails);
     if ($userUuids !== []) {
@@ -160,8 +178,10 @@ function purgeFixtures(PDO $pdo): void
         IntegFixtures::CONFIDENTIAL_CLIENT_ID,
         IntegFixtures::NO_IAM_CLIENT_ID,
         IntegFixtures::PEER_IAM_CLIENT_ID,
+        IntegFixtures::GATED_CLIENT_ID,
         IntegFixtures::UI_CREATED_CLIENT_ID,
         IntegFixtures::PLAYER_OPERATOR_CLIENT_ID,
+        \Amtgard\IdP\Services\Synthetic\SyntheticSeedConfig::DEFAULT_CLIENT_ID,
     ];
     foreach ($clientIds as $clientIdentifier) {
         purgeClientByIdentifier($pdo, $clientIdentifier);
@@ -262,4 +282,41 @@ function seedAdminClaim(PDO $pdo, int $userDbId, int $updatedByUserDbId): void
         ':0::::',
         'IDP/EditClient',
     ]);
+}
+
+/**
+ * Identity registry M1: purge claimed/tombstoned/admin-reserved rows and
+ * audit entries between tests, then restore the reserved-name seed floor
+ * (an admin release in one test must not leak into the next).
+ */
+function purgeUsernameRegistry(PDO $pdo): void
+{
+    $pdo->exec('DELETE FROM registry_audit_log');
+    $pdo->exec("DELETE FROM username_claims WHERE source <> 'seed'");
+    $stmt = $pdo->prepare(
+        "INSERT IGNORE INTO username_claims
+            (username, user_id, former_user_id, status, source, note, claimed_at, updated_at)
+         VALUES (?, NULL, NULL, 'reserved', 'seed', 'Reserved by identity registry seed (M1)', NOW(), NOW())",
+    );
+    foreach (\Amtgard\IdP\Services\Username\UsernameRegistry::RESERVED_NAMES as $name) {
+        $stmt->execute([$name]);
+    }
+    $pdo->exec("UPDATE users SET username = '' WHERE username <> ''");
+}
+
+
+/**
+ * Identity registry M4: purge hosts between tests and reset the serial
+ * singleton so serial-monotonic assertions start from a known value.
+ */
+function purgeHostRegistry(PDO $pdo): void
+{
+    // M6: reset primary-home preferences first (the FK would SET NULL
+    // on host delete, but visibility must also return to private).
+    $pdo->exec(
+        "UPDATE users SET primary_host_id = NULL, primary_home_visibility = 'private' "
+        . "WHERE primary_host_id IS NOT NULL OR primary_home_visibility <> 'private'",
+    );
+    $pdo->exec('DELETE FROM hosts');
+    $pdo->exec('UPDATE host_registry_meta SET serial = 0, updated_at = NULL WHERE id = 1');
 }

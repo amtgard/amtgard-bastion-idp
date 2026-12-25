@@ -41,6 +41,14 @@ class UserEntity extends RepositoryEntity
     #[Field('username')]
     private ?string $username;
 
+    /** Primary-home preference (design §5): nullable FK to hosts.id. */
+    #[Field('primary_host_id')]
+    private ?int $primaryHostId = null;
+
+    /** 'private' (default, stored-only) or 'public' (claim emitted). */
+    #[Field('primary_home_visibility')]
+    private ?string $primaryHomeVisibility = 'private';
+
     #[Field('ork_user_id')]
     private ?int $orkUserId;
 

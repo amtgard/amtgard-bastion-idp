@@ -104,7 +104,25 @@ final class OidcIdTokenResponse extends IdTokenResponse
         $builder = $this->getBuilder($accessToken, $userEntity);
 
         // Need a claim factory here to reduce the number of claims by provided scope.
-        $claims = $this->claimExtractor->extract($accessToken->getScopes(), $userEntity->getClaims());
+        $userClaims = $userEntity->getClaims();
+        $claims = $this->claimExtractor->extract($accessToken->getScopes(), $userClaims);
+
+        // Identity registry (M1, design §3.5): preferred_username is an
+        // identity claim, not profile data — emit it whenever a canonical
+        // username is claimed, even without the profile scope (the
+        // ClaimExtractor's default claim sets gate it under profile).
+        // name/email/updated_at stay scope-gated.
+        if (isset($userClaims['preferred_username'])) {
+            $claims['preferred_username'] = $userClaims['preferred_username'];
+        }
+
+        // Primary-home (M6, design §5): amtgard_primary_home is present
+        // in user claims only when the user made it public and the host
+        // is active; re-add it past the ClaimExtractor (which has no
+        // claim set for it) so public means emitted, private omitted.
+        if (isset($userClaims['amtgard_primary_home'])) {
+            $claims['amtgard_primary_home'] = $userClaims['amtgard_primary_home'];
+        }
 
         foreach ($claims as $claimName => $claimValue) {
             $builder = $builder->withClaim($claimName, $claimValue);

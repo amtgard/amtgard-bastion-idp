@@ -7,6 +7,7 @@ namespace Amtgard\IdP\Controllers\Server\OAuth;
 use Amtgard\IdP\Models\AuthorizationJwtValidator;
 use Amtgard\IdP\Models\Oidc\OidcClaimFactory;
 use Amtgard\IdP\Persistence\Client\Repositories\UserRepository;
+use Amtgard\IdP\Services\Host\PrimaryHome;
 use Amtgard\IdP\Utility\JsonResponseBody;
 use Amtgard\IdP\Utility\Jwt;
 use League\OAuth2\Server\Exception\OAuthServerException;
@@ -25,6 +26,7 @@ final class OidcUserInfoController
         private readonly ResourceServer $resourceServer,
         private readonly UserRepository $userRepository,
         private readonly AuthorizationJwtValidator $authorizationJwtValidator,
+        private readonly PrimaryHome $primaryHome,
     ) {
     }
 
@@ -34,7 +36,9 @@ final class OidcUserInfoController
         tags: ['OpenID Connect'],
         summary: 'OpenID UserInfo',
         description: 'Identity claims for the access token from POST /oauth/token. Requires the openid scope. '
-            . 'Returns sub plus scoped email, name, preferred_username, and updated_at. Does not return '
+            . 'Returns sub, plus preferred_username whenever a canonical username is claimed (identity, not '
+            . 'profile-gated), plus amtgard_primary_home when the user made their primary home public '
+            . '(host domain; private is stored-only and never emitted), plus scoped email, name, and updated_at. Does not return '
             . 'iss, aud, exp, iat, nonce, ORK profile, or IAM policy. An authorization JWT is rejected. POST accepts '
             . 'access_token in the form body when the Authorization header is absent; '
             . 'the header wins when both are present.',
@@ -52,6 +56,7 @@ final class OidcUserInfoController
                         new OA\Property(property: 'email', type: 'string'),
                         new OA\Property(property: 'name', type: 'string'),
                         new OA\Property(property: 'preferred_username', type: 'string'),
+                        new OA\Property(property: 'amtgard_primary_home', type: 'string'),
                         new OA\Property(property: 'updated_at', type: 'integer'),
                     ]
                 )
@@ -122,7 +127,10 @@ final class OidcUserInfoController
             return $this->unauthorized($response);
         }
 
-        return JsonResponseBody::write($response, $this->scopedClaims(OidcClaimFactory::fromUser($user), $scopeIds))
+        return JsonResponseBody::write($response, $this->scopedClaims(
+            OidcClaimFactory::fromUser($user, $this->primaryHome->publicClaimDomain($userId)),
+            $scopeIds,
+        ))
             ->withHeader('Cache-Control', self::CACHE_CONTROL);
     }
 
@@ -211,6 +219,18 @@ final class OidcUserInfoController
         if (isset($claims['sub'])) {
             $body['sub'] = $claims['sub'];
         }
+        // The canonical handle is identity, not profile decoration: emit it
+        // whenever claimed so a client that forgets the profile scope never
+        // falls back to deriving a handle from name (design §3.5).
+        if (isset($claims['preferred_username'])) {
+            $body['preferred_username'] = $claims['preferred_username'];
+        }
+        // Primary-home (design §5): present in claims only when public
+        // and the host is active; emitted like preferred_username, not
+        // profile-gated. Private never reaches this array.
+        if (isset($claims['amtgard_primary_home'])) {
+            $body['amtgard_primary_home'] = $claims['amtgard_primary_home'];
+        }
         if (in_array('email', $scopeIds, true) && isset($claims['email'])) {
             $body['email'] = $claims['email'];
         }
@@ -219,9 +239,6 @@ final class OidcUserInfoController
         }
         if (isset($claims['name'])) {
             $body['name'] = $claims['name'];
-        }
-        if (isset($claims['preferred_username'])) {
-            $body['preferred_username'] = $claims['preferred_username'];
         }
         if (isset($claims['updated_at'])) {
             $body['updated_at'] = $claims['updated_at'];

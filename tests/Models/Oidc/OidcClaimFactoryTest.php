@@ -154,6 +154,23 @@ class OidcClaimFactoryTest extends TestCase
         $this->assertSame(['sub', 'email', 'name', 'preferred_username'], array_keys($claims));
     }
 
+    public function testPublicPrimaryHomeDomainIsEmitted(): void
+    {
+        $claims = OidcClaimFactory::fromUser($this->user(), 'rhorho.example.org');
+
+        $this->assertSame('rhorho.example.org', $claims['amtgard_primary_home']);
+    }
+
+    public function testPrimaryHomeOmittedWhenNotPublic(): void
+    {
+        // Callers pass null for private/inactive/no preference (design
+        // §5): the claim must be absent, never null or empty.
+        $this->assertArrayNotHasKey('amtgard_primary_home', OidcClaimFactory::fromUser($this->user()));
+        $this->assertArrayNotHasKey('amtgard_primary_home', OidcClaimFactory::fromUser($this->user(), null));
+        $this->assertArrayNotHasKey('amtgard_primary_home', OidcClaimFactory::fromUser($this->user(), ''));
+        $this->assertArrayNotHasKey('amtgard_primary_home', OidcClaimFactory::fromUser($this->user(), '   '));
+    }
+
     private function user(
         ?string $userId = 'uuid-1',
         ?string $email = 'user@example.com',

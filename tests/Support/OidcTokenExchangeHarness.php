@@ -151,7 +151,7 @@ final class OidcTokenExchangeHarness
     {
         $client = new OidcHarnessClient();
         $user = self::oauthUser();
-        $identity = new IdentityRepository(self::userRepository($user));
+        $identity = new IdentityRepository(self::userRepository($user), PrimaryHomeTestFactory::create());
 
         return OAuthServerConfiguration::builder()
             ->clientRepository(new OidcHarnessClientRepository($client))

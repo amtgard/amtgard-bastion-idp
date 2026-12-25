@@ -121,6 +121,7 @@ final class DiscoveryController
                 'email',
                 'name',
                 'preferred_username',
+                'amtgard_primary_home',
                 'updated_at',
             ],
         ]);

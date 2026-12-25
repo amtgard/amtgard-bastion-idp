@@ -1,0 +1,149 @@
+{% extends "base.twig" %}
+
+{% block title %}Manage Hosts{% endblock %}
+{% block container_class %}max-w-full{% endblock %}
+
+{% macro host_fields(host, environments, statuses, join_policies, is_create) %}
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+        <label class="text-sm">Domain
+            <input type="text" name="domain" value="{{ host.domain|default('') }}" required
+                   {% if not is_create %}readonly{% endif %}
+                   placeholder="staging.example.org"
+                   class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+        </label>
+        <label class="text-sm">Display name
+            <input type="text" name="display_name" value="{{ host.display_name|default('') }}" required
+                   class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+        </label>
+        <label class="text-sm">Community
+            <input type="text" name="community" value="{{ host.community|default('') }}"
+                   placeholder="kingdom / event / national"
+                   class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+        </label>
+        <label class="text-sm">Environment
+            <select name="environment" {% if not is_create %}disabled{% endif %}
+                    class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+                {% for env in environments %}
+                <option value="{{ env }}" {% if host.environment|default('staging') == env %}selected{% endif %}>{{ env }}</option>
+                {% endfor %}
+            </select>
+            {% if not is_create %}<input type="hidden" name="environment" value="{{ host.environment }}">{% endif %}
+        </label>
+        <label class="text-sm">Status
+            <select name="status" class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+                {% for status in statuses %}
+                <option value="{{ status }}" {% if host.status|default('pending') == status %}selected{% endif %}>{{ status }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="text-sm">Status reason (required on status change)
+            <input type="text" name="status_reason" value="{{ host.status_reason|default('') }}"
+                   class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+        </label>
+        <label class="text-sm">Join policy — declared by host, registry publishes, does not set
+            <select name="join_policy" class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+                {% for policy in join_policies %}
+                <option value="{{ policy }}" {% if host.join_policy|default('approval') == policy %}selected{% endif %}>{{ policy }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="text-sm">Admin contact (role address)
+            <input type="email" name="admin_contact" value="{{ host.admin_contact|default('') }}"
+                   placeholder="admin@example.org"
+                   class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+        </label>
+        <label class="text-sm">Client IDs (comma-separated)
+            <input type="text" name="client_ids" value="{{ host.client_ids_text|default('') }}"
+                   class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+        </label>
+        <label class="text-sm">Flarum URL
+            <input type="url" name="flarum_url" value="{{ host.flarum_url|default('') }}"
+                   class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+        </label>
+        <label class="text-sm">Matrix server name
+            <input type="text" name="matrix_server_name" value="{{ host.matrix_server_name|default('') }}"
+                   placeholder="matrix.example.org"
+                   class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+        </label>
+        <label class="text-sm">Matrix homeserver URL
+            <input type="url" name="matrix_homeserver_url" value="{{ host.matrix_homeserver_url|default('') }}"
+                   class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+        </label>
+        <label class="text-sm">MAS issuer
+            <input type="url" name="mas_issuer" value="{{ host.mas_issuer|default('') }}"
+                   class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+        </label>
+        <label class="text-sm">Element URL
+            <input type="url" name="element_url" value="{{ host.element_url|default('') }}"
+                   class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+        </label>
+        <label class="text-sm">Signing key fingerprint
+            <input type="text" name="signing_key_fingerprint" value="{{ host.signing_key_fingerprint|default('') }}"
+                   class="w-full shadow appearance-none border rounded py-2 px-3 text-gray-700">
+        </label>
+    </div>
+{% endmacro %}
+
+{% block content %}
+<div class="container mx-auto px-4">
+    <div class="flex justify-between items-center mb-6">
+        <h1 class="text-2xl font-bold">Host Registry</h1>
+        <a href="/resources/profile" class="text-primary hover:text-primary-dark font-semibold flex items-center">
+            <i class="fas fa-arrow-left mr-2"></i> Back to Profile
+        </a>
+    </div>
+
+    <p class="mb-6 text-gray-700">
+        Federation directory / allowlist source. Registry serial: <strong>{{ serial }}</strong>.
+        This registry grants nothing inside any host: join policy is
+        <strong>declared by host — registry publishes, does not set</strong>, and groups/admin
+        are local-grant only. Staging hosts never enter the prod federation allowlist.
+    </p>
+
+    {% if success == 'host_created' %}
+        <div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative mb-6" role="alert">
+            <span class="block sm:inline">Host created; registry serial incremented.</span>
+        </div>
+    {% elseif success == 'host_updated' %}
+        <div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative mb-6" role="alert">
+            <span class="block sm:inline">Host updated; registry serial incremented.</span>
+        </div>
+    {% elseif success == 'host_unchanged' %}
+        <div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative mb-6" role="alert">
+            <span class="block sm:inline">No changes; registry serial unchanged.</span>
+        </div>
+    {% elseif error %}
+        <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
+            <span class="block sm:inline">Action failed: {{ error }}. Domain and environment are immutable; a status change requires a reason.</span>
+        </div>
+    {% endif %}
+
+    <h2 class="text-xl font-bold mb-3">Add host</h2>
+    <form method="POST" action="/management/hosts" class="mb-10">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        {{ _self.host_fields({}, environments, statuses, join_policies, true) }}
+        <button type="submit" class="mt-3 bg-primary hover:bg-primary-dark text-white font-bold py-2 px-4 rounded">Create host</button>
+    </form>
+
+    <h2 class="text-xl font-bold mb-3">Hosts</h2>
+    {% for host in hosts %}
+    <div class="border border-gray-200 rounded p-4 mb-6 bg-white">
+        <div class="flex flex-wrap gap-3 mb-3">
+            <span class="font-mono font-bold">{{ host.domain }}</span>
+            <span>{{ host.display_name }}</span>
+            <span class="text-sm bg-gray-100 rounded px-2 py-1">{{ host.environment }}</span>
+            <span class="text-sm bg-gray-100 rounded px-2 py-1">{{ host.status }}</span>
+            <span class="text-sm bg-gray-100 rounded px-2 py-1">join: {{ host.join_policy }} (declared by host)</span>
+            {% if host.admin_contact %}<span class="text-sm">{{ host.admin_contact }}</span>{% endif %}
+        </div>
+        <form method="POST" action="/management/hosts/{{ host.id }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            {{ _self.host_fields(host, environments, statuses, join_policies, false) }}
+            <button type="submit" class="mt-3 bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded">Update host</button>
+        </form>
+    </div>
+    {% else %}
+    <p class="text-gray-500 italic">No hosts registered yet.</p>
+    {% endfor %}
+</div>
+{% endblock %}

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Amtgard\IdP\Tests\Config;
 
+use Amtgard\IdP\Tests\Support\PrimaryHomeTestFactory;
+
 use Amtgard\ActiveRecordOrm\EntityManager;
 use Amtgard\IdP\Controllers\Server\OAuth\DiscoveryController;
 use Amtgard\IdP\Controllers\Server\OAuth\OidcUserInfoController;
@@ -12,6 +14,7 @@ use Amtgard\IdP\Models\OAuthServerConfiguration;
 use Amtgard\IdP\Models\Oidc\IdentityRepository;
 use Amtgard\IdP\Models\Oidc\OidcNonceContext;
 use Amtgard\IdP\Persistence\Client\Repositories\UserRepository;
+use Amtgard\IdP\Services\Host\PrimaryHome;
 use Amtgard\IdP\Persistence\Server\Repositories\AccessTokenRepository;
 use Amtgard\IdP\Tests\Support\OidcFixtureKeys;
 use Amtgard\IdP\Utility\JwksFactory;
@@ -33,8 +36,10 @@ class OidcContainerWiringTest extends TestCase
     public function testIdentityRepositoryFactoryAdaptsUserRepository(): void
     {
         $users = $this->createStub(UserRepository::class);
+        $primaryHome = PrimaryHomeTestFactory::create();
         $container = $this->containerReturning([
             UserRepository::class => $users,
+            PrimaryHome::class => $primaryHome,
         ]);
 
         $definitions = require __DIR__ . '/../../config/container.php';
@@ -46,7 +51,7 @@ class OidcContainerWiringTest extends TestCase
 
     public function testIdentityProviderInterfaceAliasReturnsIdentityRepository(): void
     {
-        $identity = new IdentityRepository($this->createStub(UserRepository::class));
+        $identity = new IdentityRepository($this->createStub(UserRepository::class), PrimaryHomeTestFactory::create());
         $container = $this->containerReturning([
             IdentityRepository::class => $identity,
         ]);
@@ -193,10 +198,12 @@ class OidcContainerWiringTest extends TestCase
         $resourceServer = $this->createStub(ResourceServer::class);
         $users = $this->createStub(UserRepository::class);
         $validator = $this->createStub(AuthorizationJwtValidator::class);
+        $primaryHome = PrimaryHomeTestFactory::create();
         $container = $this->containerReturning([
             ResourceServer::class => $resourceServer,
             UserRepository::class => $users,
             AuthorizationJwtValidator::class => $validator,
+            PrimaryHome::class => $primaryHome,
         ]);
 
         $definitions = require __DIR__ . '/../../config/container.php';
@@ -215,11 +222,15 @@ class OidcContainerWiringTest extends TestCase
             $validator,
             (new \ReflectionProperty(OidcUserInfoController::class, 'authorizationJwtValidator'))->getValue($controller)
         );
+        $this->assertSame(
+            $primaryHome,
+            (new \ReflectionProperty(OidcUserInfoController::class, 'primaryHome'))->getValue($controller)
+        );
     }
 
     public function testOAuthServerConfigurationFactoryReceivesIdentityProvider(): void
     {
-        $identity = new IdentityRepository($this->createStub(UserRepository::class));
+        $identity = new IdentityRepository($this->createStub(UserRepository::class), PrimaryHomeTestFactory::create());
         $nonceContext = new OidcNonceContext();
         $signer = new EcdsaSha256();
         $container = $this->containerReturning([

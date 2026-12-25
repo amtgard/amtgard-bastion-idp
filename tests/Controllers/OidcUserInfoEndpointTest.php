@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Amtgard\IdP\Tests\Controllers;
 
+use Amtgard\IdP\Tests\Support\PrimaryHomeTestFactory;
+
 use Amtgard\IdP\Controllers\Server\OAuth\OidcUserInfoController;
 use Amtgard\IdP\Models\CompositeAuthorizationJwtValidator;
 use Amtgard\IdP\Models\Oidc\CompositeBearerTokenValidator;
@@ -36,6 +38,7 @@ class OidcUserInfoEndpointTest extends TestCase
         $this->assertSame(
             [
                 'sub' => OidcTokenExchangeHarness::USER_ID,
+                'preferred_username' => 'ada',
                 'email' => 'ada@example.com',
             ],
             $this->json($response)
@@ -112,6 +115,7 @@ class OidcUserInfoEndpointTest extends TestCase
         $this->assertSame(
             [
                 'sub' => OidcTokenExchangeHarness::USER_ID,
+                'preferred_username' => 'ada',
                 'email' => 'ada@example.com',
             ],
             $this->json($response)
@@ -136,6 +140,7 @@ class OidcUserInfoEndpointTest extends TestCase
         $this->assertSame(
             [
                 'sub' => OidcTokenExchangeHarness::USER_ID,
+                'preferred_username' => 'ada',
                 'email' => 'ada@example.com',
             ],
             $this->json($response)
@@ -266,7 +271,8 @@ class OidcUserInfoEndpointTest extends TestCase
                 )
             ),
             $users,
-            CompositeAuthorizationJwtValidator::fromEnvironment()
+            CompositeAuthorizationJwtValidator::fromEnvironment(),
+            PrimaryHomeTestFactory::create()
         );
     }
 

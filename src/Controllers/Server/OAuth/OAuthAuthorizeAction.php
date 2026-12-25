@@ -7,8 +7,10 @@ namespace Amtgard\IdP\Controllers\Server\OAuth;
 use Amtgard\IdP\Models\AmtgardIdpJwt;
 use Amtgard\IdP\Persistence\Client\Entities\UserEntity;
 use Amtgard\IdP\Persistence\Server\Entities\OAuth\OAuthUser;
+use Amtgard\IdP\Persistence\Server\Entities\Repository\Client;
 use Amtgard\IdP\Persistence\Server\Repositories\RedisCacheRepository;
 use Amtgard\IdP\Persistence\Server\Repositories\UserClientAuthorizationRepository;
+use Amtgard\IdP\Services\Username\UsernameRegistry;
 use Amtgard\IdP\Utility\Constants;
 use Amtgard\IdP\Utility\Log\IdpLogging;
 use Amtgard\Traits\Builder\Builder;
@@ -48,10 +50,27 @@ final class OAuthAuthorizeAction
 
     protected RedisCacheRepository $redisCacheRepository;
 
+    protected UsernameRegistry $usernameRegistry;
+
     public function handle(Request $request, Response $response): Response
     {
         try {
             $hasStoredRequest = $this->authRequestStore->hasAuthRequest();
+            if (!$hasStoredRequest && $this->isDuplicateResume($request)) {
+                // Identity registry M3 (design §6): double-submit/retry of
+                // Allow lands here after the first resume finalized and
+                // cleared session state. The callback (with the one code)
+                // was already delivered; never mint a second code and
+                // never show a grant error for a flow that succeeded.
+                $this->idpLogging->oauth()->info('oauth authorize duplicate replay', [
+                    'client_id' => $this->authRequestStore->completedClientId(),
+                    'outcome' => 'already_approved',
+                ]);
+
+                return $response
+                    ->withStatus(302)
+                    ->withHeader('Location', '/resources/profile?success=already_approved');
+            }
             if (!$hasStoredRequest) {
                 $authRequest = $this->authorizationServer->validateAuthorizationRequest($request);
                 $this->captureNonce($request);
@@ -66,6 +85,29 @@ final class OAuthAuthorizeAction
                 'client_id' => $clientId,
                 'has_stored_request' => $hasStoredRequest,
             ]);
+
+            // Session user == request user (blocker 2): a session
+            // switch mid-flow rebinds the stored request to the
+            // session user and drops any consent recorded for the
+            // previous user; claim/consent gates then re-run.
+            $sessionUserId = $this->authRequestStore->sessionUserId();
+            $requestUserId = $authRequest->getUser()?->getIdentifier();
+            if ($sessionUserId !== null && $requestUserId !== null
+                    && (string) $requestUserId !== $sessionUserId) {
+                $this->authRequestStore->clearApproval();
+                $sessionUser = $this->userRepository->getUserEntityById($sessionUserId);
+                if ($sessionUser === null) {
+                    $this->authRequestStore->clearSessionUserId();
+
+                    return $this->authenticateUser($authRequest, $response);
+                }
+                $authRequest->setUser($sessionUser);
+                $this->authRequestStore->store($authRequest);
+                $this->idpLogging->oauth()->warning('oauth authorize session user mismatch', [
+                    'client_id' => $clientId,
+                    'outcome' => 'rebind_to_session_user',
+                ]);
+            }
 
             if (!$this->userIsAuthenticated($authRequest)) {
                 $sessionUserId = $this->authRequestStore->sessionUserId();
@@ -86,7 +128,15 @@ final class OAuthAuthorizeAction
                 }
             }
 
-            if (!$this->clientAuthorizationIsApproved($authRequest)) {
+            /** @var Client|null $clientEntity */
+            $clientEntity = $this->clientRepository->fetchBy('identifier', $clientId);
+
+            $gateResponse = $this->usernameClaimGate($authRequest, $response, $clientEntity);
+            if ($gateResponse !== null) {
+                return $gateResponse;
+            }
+
+            if (!$this->clientAuthorizationIsApproved($authRequest, $clientEntity)) {
                 return $this->requestUserAuthorizationOfClient($authRequest, $response);
             }
 
@@ -123,6 +173,28 @@ final class OAuthAuthorizeAction
                 $exception
             );
         }
+    }
+
+    /**
+     * A duplicate resume carries no OAuth params (the approve callback is
+     * a bare /oauth/authorize) and follows a completion within the
+     * tombstone window. A request with OAuth params is a new flow and
+     * validates normally, tombstone or not.
+     */
+    private function isDuplicateResume(Request $request): bool
+    {
+        if (!$this->authRequestStore->completedRecently()) {
+            return false;
+        }
+
+        $params = $request->getQueryParams();
+        foreach (['client_id', 'response_type', 'redirect_uri', 'scope', 'state', 'code_challenge', 'prompt', 'nonce'] as $oauthParam) {
+            if (array_key_exists($oauthParam, $params)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function buildPostAuthenticationRedirectUrl(): string
@@ -212,7 +284,11 @@ final class OAuthAuthorizeAction
 
     private function userIsAuthenticated(AuthorizationRequest $authRequest): bool
     {
-        return $this->authRequestStore->sessionUserId() !== null && !is_null($authRequest->getUser());
+        $sessionUserId = $this->authRequestStore->sessionUserId();
+        $requestUserId = $authRequest->getUser()?->getIdentifier();
+
+        return $sessionUserId !== null && $requestUserId !== null
+            && (string) $requestUserId === $sessionUserId;
     }
 
     private function authenticateUser(AuthorizationRequest $authRequest, Response $response): Response
@@ -254,24 +330,101 @@ final class OAuthAuthorizeAction
             ->withHeader('Location', $redirectUri . $separator . http_build_query($query));
     }
 
-    private function clientAuthorizationIsApproved(?AuthorizationRequest $authRequest = null): bool
-    {
-        if ($this->authRequestStore->isApproved()) {
+    /**
+     * Identity registry M2 (design §3.3): a client flagged
+     * requires_username_claim mechanically guarantees the canonical
+     * username is claimed before consent/finalize, hence before any
+     * provisioning on that client. The serialized auth request stays in
+     * the session, so the claim page's return to /oauth/authorize resumes
+     * the flow exactly where it left off. Claim state is read fresh from
+     * the registry (the serialized user entity predates the claim).
+     *
+     * prompt=none cannot show the claim interstitial: it redirects with
+     * the OIDC interaction_required error (user interaction is required
+     * and prompt=none forbids it), state preserved, auth state cleared
+     * like login_required/consent_required. The gate runs before the
+     * consent check, so interaction_required precedes consent_required.
+     */
+    private function usernameClaimGate(
+        AuthorizationRequest $authRequest,
+        Response $response,
+        ?Client $clientEntity
+    ): ?Response {
+        $clientId = $authRequest->getClient()->getIdentifier();
+
+        if ($clientEntity === null) {
+            // League already validated the client; a missing record here is
+            // an anomaly, not a gate decision. Mirror the approval check's
+            // treatment (fall through to consent) and log it loudly.
+            $this->idpLogging->oauth()->warning('oauth authorize username claim gate', [
+                'client_id' => $clientId,
+                'outcome' => 'client_record_missing',
+            ]);
+
+            return null;
+        }
+
+        if (!$clientEntity->getRequiresUsernameClaim()) {
+            $this->idpLogging->oauth()->debug('oauth authorize username claim gate', [
+                'client_id' => $clientId,
+                'outcome' => 'not_required',
+            ]);
+
+            return null;
+        }
+
+        $userUuid = (string) $this->authRequestStore->sessionUserId();
+        if ($this->usernameRegistry->claimedUsernameFor($userUuid) !== null) {
+            $this->idpLogging->oauth()->debug('oauth authorize username claim gate', [
+                'client_id' => $clientId,
+                'user_uuid' => $userUuid,
+                'outcome' => 'claimed',
+            ]);
+
+            return null;
+        }
+
+        if ($this->isSilentPrompt()) {
+            $this->idpLogging->oauth()->info('oauth authorize username claim gate', [
+                'client_id' => $clientId,
+                'user_uuid' => $userUuid,
+                'outcome' => 'interaction_required',
+            ]);
+
+            return $this->redirectWithOidcError($authRequest, $response, 'interaction_required');
+        }
+
+        $this->idpLogging->oauth()->info('oauth authorize username claim gate', [
+            'client_id' => $clientId,
+            'user_uuid' => $userUuid,
+            'outcome' => 'redirect_claim',
+        ]);
+
+        return $response
+            ->withStatus(302)
+            ->withHeader(
+                'Location',
+                '/resources/profile/username?return=' . urlencode('/oauth/authorize')
+            );
+    }
+
+    private function clientAuthorizationIsApproved(
+        ?AuthorizationRequest $authRequest = null,
+        ?Client $clientEntity = null
+    ): bool {
+        if ($authRequest !== null && $this->authRequestStore->isApprovedForRequest(
+                $authRequest, $this->authRequestStore->sessionUserId())) {
             $this->logApprovalCheck($authRequest, true);
 
             return true;
         }
 
         $approved = false;
-        if ($authRequest && $authRequest->getUser()) {
-            /** @var \Amtgard\IdP\Persistence\Server\Entities\Repository\Client $clientEntity */
-            $clientEntity = $this->clientRepository->fetchBy('identifier', $authRequest->getClient()->getIdentifier());
-            if ($clientEntity) {
-                $approved = $this->userClientAuthorizationRepository->hasAuthorization(
-                    $authRequest->getUser()->getIdentifier(),
-                    $clientEntity->getId()
-                );
-            }
+        if ($authRequest && $authRequest->getUser() && $clientEntity) {
+            $approved = $this->userClientAuthorizationRepository->hasAuthorization(
+                (string) $this->authRequestStore->sessionUserId(),
+                $clientEntity->getId()
+            );
         }
 
         $this->logApprovalCheck($authRequest, $approved);
@@ -310,16 +463,7 @@ final class OAuthAuthorizeAction
 
         return $response
             ->withStatus(301)
-            ->withHeader(
-                'Location',
-                '/oauth/approve?scope=' . urlencode(implode(
-                    ',',
-                    array_map(
-                        fn ($scope) => $scope->getIdentifier(),
-                        $authRequest->getScopes()
-                    )
-                )) . '&callback=/oauth/authorize&client_id=' . $authRequest->getClient()->getIdentifier()
-            );
+            ->withHeader('Location', '/oauth/approve');
     }
 
     private function finalizeAuthorization(AuthorizationRequest $authRequest, Response $response): Response
@@ -337,6 +481,9 @@ final class OAuthAuthorizeAction
             'user_uuid' => $userUuid,
         ]);
 
+        // Tombstone before clearing (design §6): duplicate resumes after
+        // this point are already-approved replays, not grant errors.
+        $this->authRequestStore->markCompleted(is_string($clientId) ? $clientId : null, null, $userUuid);
         $this->authRequestStore->clearAuthorizationState();
 
         return $response;
