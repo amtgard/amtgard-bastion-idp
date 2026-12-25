@@ -255,7 +255,7 @@ final class UsernameControllerTest extends TestCase
     public function testClaimFailureRedirectsMapReasons(): void
     {
         $cases = [
-            'already_claimed' => '/resources/profile?error=username_already_claimed',
+            'already_claimed' => '/resources/profile/identity?error=username_already_claimed',
             'invalid' => '/resources/profile/identity?error=username_invalid',
             'unavailable' => '/resources/profile/identity?error=username_unavailable',
             'mirror_failed' => '/resources/profile/identity?error=username_claim_failed',

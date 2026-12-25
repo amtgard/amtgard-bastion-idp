@@ -175,7 +175,9 @@ final class UsernameController
         if ($user === null) {
             $this->idpLogging->app()->notice('username claim redirect unauthenticated');
 
-            return $response->withHeader('Location', '/auth/login')->withStatus(302);
+            return $response
+                ->withHeader('Location', '/auth/login?redirect=' . urlencode('/resources/profile/identity'))
+                ->withStatus(302);
         }
 
         $body = (array) $request->getParsedBody();
