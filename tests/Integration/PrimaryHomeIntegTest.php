@@ -74,10 +74,10 @@ final class PrimaryHomeIntegTest extends IntegTestCase
         $this->assertSame($activeHostId, $hostIds[0]);
         $suspendedHostId = $hostIds[1];
 
-        // Player profile offers only the active host.
+        // Player identity page offers only the active host.
         $http = new IntegHttp($this->integBaseUrl());
         $this->login($http, IntegFixtures::PLAYER_EMAIL);
-        $profile = $http->get('/resources/profile');
+        $profile = $http->get('/resources/profile/identity');
         $this->assertSame(200, $profile->getStatusCode(), (string) $profile->getBody());
         $this->assertStringContainsString('Primary Home', (string) $profile->getBody());
         $this->assertStringContainsString('rhorho-staging.example.org', (string) $profile->getBody());
@@ -103,7 +103,7 @@ final class PrimaryHomeIntegTest extends IntegTestCase
         );
 
         // Private preference: stored, never emitted.
-        $profile = $http->get('/resources/profile');
+        $profile = $http->get('/resources/profile/identity');
         $csrf = $http->parseCsrfToken((string) $profile->getBody());
         $setPrivate = $http->postForm('/resources/profile/primary-home', [
             '_csrf_token' => $csrf,
@@ -120,7 +120,7 @@ final class PrimaryHomeIntegTest extends IntegTestCase
 
         // Public preference: domain claim in id_token and userinfo,
         // without the profile scope.
-        $profile = $http->get('/resources/profile');
+        $profile = $http->get('/resources/profile/identity');
         $csrf = $http->parseCsrfToken((string) $profile->getBody());
         $setPublic = $http->postForm('/resources/profile/primary-home', [
             '_csrf_token' => $csrf,
@@ -151,7 +151,7 @@ final class PrimaryHomeIntegTest extends IntegTestCase
         $this->assertArrayNotHasKey('amtgard_primary_home', $idClaims);
         $this->assertArrayNotHasKey('amtgard_primary_home', $userinfo);
 
-        $profile = $http->get('/resources/profile');
+        $profile = $http->get('/resources/profile/identity');
         $this->assertStringContainsString('currently suspended', (string) $profile->getBody());
         $this->assertStringContainsString('Your preference is kept', (string) $profile->getBody());
 
@@ -168,7 +168,7 @@ final class PrimaryHomeIntegTest extends IntegTestCase
         );
 
         // Clear removes the preference.
-        $profile = $http->get('/resources/profile');
+        $profile = $http->get('/resources/profile/identity');
         $csrf = $http->parseCsrfToken((string) $profile->getBody());
         $clear = $http->postForm('/resources/profile/primary-home', [
             '_csrf_token' => $csrf,
