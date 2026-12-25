@@ -119,7 +119,9 @@ return [
         return $em->getRepository(ClientRepository::class);
     },
 
-    RefreshTokenRepositoryInterface::class => function (EntityManager $em) {
-        return $em->getRepository(RefreshTokenRepository::class);
+    RefreshTokenRepositoryInterface::class => function (EntityManager $em, ContainerInterface $container) {
+        $repository = $em->getRepository(RefreshTokenRepository::class);
+        $repository->setDatabase($container->get(Database::class));
+        return $repository;
     },
 ];

@@ -7,6 +7,7 @@ namespace Amtgard\IdP\Tests\Persistence;
 use Amtgard\ActiveRecordOrm\Entity\Policy\RepositoryPolicy;
 use Amtgard\ActiveRecordOrm\EntityManager;
 use Amtgard\ActiveRecordOrm\Interface\DataAccessPolicy;
+use Amtgard\ActiveRecordOrm\RecordSet;
 use Amtgard\ActiveRecordOrm\Repository\Database;
 use Amtgard\ActiveRecordOrm\Schema\FieldDefinition;
 use Amtgard\ActiveRecordOrm\Schema\FieldType;
@@ -143,6 +144,40 @@ class RefreshTokenRepositoryTest extends TestCase
         $this->assertFalse(RefreshTokenRepository::claimPolicyDecision(true, '', ''));
         $this->assertFalse(RefreshTokenRepository::claimPolicyDecision(true, 'ada', 'ada-old'));
         $this->assertFalse(RefreshTokenRepository::claimPolicyDecision(true, 'ada', null));
+    }
+
+    public function testIsRefreshTokenRevokedUsesRawDatabaseForClaimPolicy(): void
+    {
+        // Regression (PR #109 integ): claim-policy lookup ran through
+        // the entity repository, whose magic token_id field threw
+        // ValueNotSetException and 500ed the refresh grant.
+        $active = new class extends RefreshToken {
+            public function getExpiryDateTime(): \DateTimeInterface { return new \DateTimeImmutable('+1 minute'); }
+        };
+        $rows = [
+            ['requires_claim' => '0', 'claimed_username' => null, 'mirror_username' => null],
+            ['requires_claim' => '1', 'claimed_username' => null, 'mirror_username' => 'ada'],
+            ['requires_claim' => '1', 'claimed_username' => 'ada', 'mirror_username' => 'ada'],
+        ];
+        $params = [];
+        $database = $this->createMock(Database::class);
+        $database->method('__set')->willReturnCallback(function (string $k, mixed $v) use (&$params): void { $params[$k] = $v; });
+        $database->method('execute')->willReturnCallback(function (string $sql) use (&$rows): RecordSet {
+            $row = array_shift($rows);
+            $recordSet = $this->createMock(RecordSet::class);
+            $recordSet->method('next')->willReturn($row !== null);
+            $recordSet->method('__get')->willReturnCallback(fn (string $f): mixed => $row[$f] ?? null);
+            return $recordSet;
+        });
+        $repository = $this->getMockBuilder(RefreshTokenRepository::class)
+            ->onlyMethods(['fetchBy'])->disableOriginalConstructor()->getMock();
+        $repository->method('fetchBy')->willReturn($active);
+        $repository->setDatabase($database);
+
+        $this->assertFalse($repository->isRefreshTokenRevoked('tok-1')); // ungated client
+        $this->assertTrue($repository->isRefreshTokenRevoked('tok-2'));  // gated, no claim
+        $this->assertFalse($repository->isRefreshTokenRevoked('tok-3')); // gated, claim ok
+        $this->assertSame('tok-3', $params['token_id']);
     }
 
     public function testUnknownRefreshTokenIsRevoked(): void

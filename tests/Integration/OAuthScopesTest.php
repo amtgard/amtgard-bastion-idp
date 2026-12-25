@@ -44,8 +44,11 @@ final class OAuthScopesTest extends IntegTestCase
         );
 
         $approveLocation = $authorize->getHeaderLine('Location');
-        $this->assertStringContainsString('scope=', $approveLocation);
-        $this->assertMatchesRegularExpression('#scope=(?:&|$)#', $approveLocation . '&');
+        // Consent is bound to the stored request (adversarial
+        // blocker 1): approve redirect carries no query params,
+        // scope included, for a caller to tamper with.
+        $this->assertSame('/oauth/approve', parse_url($approveLocation, PHP_URL_PATH));
+        $this->assertNull(parse_url($approveLocation, PHP_URL_QUERY));
 
         $code = $this->allowAndCaptureAuthorizationCode($http, $approveLocation);
         $this->assertNotEmpty($code);

@@ -19,7 +19,8 @@ final class SyntheticGateIntegTest extends IntegTestCase
 {
     private const PASSWORD = 'integ-synthetic-pass';
     private const ROTATED_PASSWORD = 'integ-synthetic-pass-rotated';
-    private const CLIENT_SECRET = 'integSyntheticSecret123';
+    // >=32 alphanumeric: seeder entropy floor (adversarial blocker 4).
+    private const CLIENT_SECRET = 'integSyntheticSecret0123456789abcdefABCDEF';
 
     public function testSeedRefusalsGateFlowClaimGateAndRotation(): void
     {
