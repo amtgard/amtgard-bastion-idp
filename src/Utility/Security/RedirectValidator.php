@@ -88,9 +88,22 @@ class RedirectValidator
         if ($scheme === 'https') {
             return true;
         }
+        if ($scheme === 'http') {
+            return in_array($host, ['localhost', '127.0.0.1', '::1'], true);
+        }
 
-        return $scheme === 'http'
-            && in_array($host, ['localhost', '127.0.0.1', '::1'], true);
+        // Native-app custom schemes (RFC 8252), e.g. prod client
+        // mork://auth. League exact-matches the full URI, and the
+        // checks above already reject backslash/control/fragment/
+        // userinfo. Dangerous non-navigational schemes stay denied.
+        if (preg_match('/^[a-z][a-z0-9+.-]*$/', $scheme) !== 1) {
+            return false;
+        }
+
+        return !in_array($scheme, [
+            'javascript', 'data', 'file', 'vbscript', 'blob',
+            'about', 'chrome', 'intent', 'ws', 'wss', 'ftp',
+        ], true);
     }
 
     /**

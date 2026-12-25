@@ -122,7 +122,10 @@ class SecurityUtilitiesTest extends TestCase
         $this->assertFalse(RedirectValidator::isValidClientRedirectUri('https://user@example.com/cb'));
         $this->assertFalse(RedirectValidator::isValidClientRedirectUri('https://example.com/cb#frag'));
         $this->assertFalse(RedirectValidator::isValidClientRedirectUri('/relative/cb'));
-        $this->assertFalse(RedirectValidator::isValidClientRedirectUri('custom://cb'));
+        $this->assertTrue(RedirectValidator::isValidClientRedirectUri('mork://auth'));
+        $this->assertFalse(RedirectValidator::isValidClientRedirectUri('javascript://cb/%0aalert(1)'));
+        $this->assertFalse(RedirectValidator::isValidClientRedirectUri('intent://cb#Intent;scheme=x;end'));
+        $this->assertFalse(RedirectValidator::isValidClientRedirectUri('mork://user@auth'));
         $this->assertFalse(RedirectValidator::isValidClientRedirectUri(null));
     }
 
