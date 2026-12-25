@@ -116,6 +116,9 @@
                     {% endif %}
                     <form action="/resources/profile/primary-home" method="POST" class="max-w-md">
                         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        {% if returnTo %}
+                            <input type="hidden" name="return_to" value="{{ returnTo }}">
+                        {% endif %}
                         <div class="mb-4">
                             <label class="block text-gray-700 text-sm font-bold mb-2" for="primary-host">Primary host</label>
                             <select class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="primary-host" name="primary_host_id">

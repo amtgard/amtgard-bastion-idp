@@ -42,6 +42,22 @@ final class UsernameAuthorizeGateIntegTest extends IntegTestCase
             $http->parseHiddenField((string) $claimPage->getBody(), 'return_to'),
         );
         $csrf = $http->parseCsrfToken((string) $claimPage->getBody());
+        $this->assertSame(2, substr_count((string) $claimPage->getBody(), 'name="return_to"'));
+
+        // Saving primary home first must not drop the OAuth resume.
+        $saveHome = $http->postForm('/resources/profile/primary-home', [
+            '_csrf_token' => $csrf,
+            'primary_host_id' => '',
+            'primary_home_visibility' => 'private',
+            'return_to' => '/oauth/authorize',
+        ]);
+        $this->assertTrue($http->isRedirectToPath($saveHome, '/resources/profile/identity'));
+        parse_str((string) parse_url($saveHome->getHeaderLine('Location'), PHP_URL_QUERY), $saveQuery);
+        $this->assertSame('/oauth/authorize', $saveQuery['return'] ?? null);
+        $claimPage = $http->get($saveHome->getHeaderLine('Location'));
+        $this->assertSame(200, $claimPage->getStatusCode(), (string) $claimPage->getBody());
+        $this->assertSame('/oauth/authorize', $http->parseHiddenField((string) $claimPage->getBody(), 'return_to'));
+        $csrf = $http->parseCsrfToken((string) $claimPage->getBody());
 
         $claim = $http->postForm('/resources/profile/username', [
             '_csrf_token' => $csrf,

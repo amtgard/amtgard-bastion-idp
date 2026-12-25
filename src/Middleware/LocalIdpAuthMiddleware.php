@@ -6,6 +6,7 @@ namespace Amtgard\IdP\Middleware;
 use Amtgard\ActiveRecordOrm\EntityManager;
 use Amtgard\IdP\Utility\AuthorizedClients;
 use Amtgard\IdP\Utility\Log\IdpLogging;
+use Amtgard\IdP\Utility\Security\RedirectValidator;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\ResourceServer;
 use Optional\Optional;
@@ -98,8 +99,12 @@ class LocalIdpAuthMiddleware implements MiddlewareInterface
         $loginUrl = $routeParser->urlFor('auth.login');
         $path = $request->getUri()->getPath();
         if (in_array($path, ['/resources/profile/identity', '/resources/profile/username'], true)) {
-            $query = $request->getUri()->getQuery();
-            $target = '/resources/profile/identity' . ($query !== '' ? '?' . $query : '');
+            parse_str($request->getUri()->getQuery(), $queryParams);
+            $returnTo = RedirectValidator::sanitizeOrNull(
+                isset($queryParams['return']) && is_string($queryParams['return']) ? $queryParams['return'] : null,
+            );
+            $target = '/resources/profile/identity'
+                . ($returnTo !== null ? '?return=' . rawurlencode($returnTo) : '');
             $loginUrl .= '?redirect=' . urlencode($target);
         }
 

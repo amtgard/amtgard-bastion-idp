@@ -188,4 +188,29 @@ final class PrimaryHomeControllerTest extends TestCase
         );
         $this->assertLogged('primary home update rejected', 'invalid_host_id');
     }
+
+    public function testSanitizedReturnToSurvivesSaveErrorAndInvalid(): void
+    {
+        $primaryHome = $this->createMock(PrimaryHome::class);
+        $primaryHome->method('update')->willReturnOnConsecutiveCalls(
+            new PrimaryHomeResult(true, 'cleared', null, 'private'),
+            new PrimaryHomeResult(false, 'host_not_active', null, 'private'),
+        );
+        $controller = $this->controller($this->user(), $primaryHome);
+        $body = ['primary_host_id' => '', 'primary_home_visibility' => 'private', 'return_to' => '/oauth/authorize'];
+        $this->assertSame('/resources/profile/identity?success=primary_home_cleared&return=%2Foauth%2Fauthorize', $this->post($controller, $body)->getHeaderLine('Location'));
+        $this->assertSame('/resources/profile/identity?error=primary_home_host_not_active&return=%2Foauth%2Fauthorize', $this->post($controller, $body)->getHeaderLine('Location'));
+        $body['primary_host_id'] = 'x';
+        $this->assertSame('/resources/profile/identity?error=primary_home_invalid&return=%2Foauth%2Fauthorize', $this->post($controller, $body)->getHeaderLine('Location'));
+    }
+
+    public function testUnsafeReturnToDropped(): void
+    {
+        $primaryHome = $this->createMock(PrimaryHome::class);
+        $primaryHome->method('update')->willReturn(new PrimaryHomeResult(true, 'cleared', null, 'private'));
+        $response = $this->post($this->controller($this->user(), $primaryHome), [
+            'primary_host_id' => '', 'primary_home_visibility' => 'private', 'return_to' => '//evil.example',
+        ]);
+        $this->assertSame('/resources/profile/identity?success=primary_home_cleared', $response->getHeaderLine('Location'));
+    }
 }

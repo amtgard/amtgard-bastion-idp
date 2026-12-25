@@ -59,7 +59,7 @@ final class UsernameController
     {
         $user = $this->currentUserResolver->resolve();
         if ($user === null) {
-            $this->idpLogging->app()->notice('username claim page redirect unauthenticated');
+            $this->idpLogging->app()->notice('identity page redirect unauthenticated');
 
             return $response
                 ->withHeader('Location', '/auth/login?redirect=' . urlencode('/resources/profile/identity'))
@@ -69,7 +69,7 @@ final class UsernameController
         $params = $request->getQueryParams();
         $claimed = $this->usernameRegistry->claimedUsernameFor((string) $user->getUserId());
         $primaryHomeState = $this->primaryHome->profileState((string) $user->getUserId());
-        $this->idpLogging->app()->info('username claim page served', [
+        $this->idpLogging->app()->info('identity page served', [
             'user_uuid' => $user->getUserId(),
             'claimed' => $claimed !== null,
         ]);
@@ -90,7 +90,7 @@ final class UsernameController
         return $response;
     }
 
-    /** Legacy claim URL: permanent redirect to the identity page. */
+    /** Legacy claim URL: temporary redirect to the identity page. */
     public function showClaimPage(Request $request, Response $response): Response
     {
         $query = $request->getUri()->getQuery();

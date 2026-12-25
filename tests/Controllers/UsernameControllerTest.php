@@ -89,7 +89,7 @@ final class UsernameControllerTest extends TestCase
 
         $this->assertSame(302, $response->getStatusCode());
         $this->assertSame('/auth/login?redirect=' . urlencode('/resources/profile/identity'), $response->getHeaderLine('Location'));
-        $this->assertLogged('app', 'username claim page redirect unauthenticated');
+        $this->assertLogged('app', 'identity page redirect unauthenticated');
     }
 
     public function testIdentityPageShowsClaimedNameAndSanitizesReturn(): void
@@ -113,7 +113,7 @@ final class UsernameControllerTest extends TestCase
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame('claim page', (string) $response->getBody());
-        $this->assertLogged('app', 'username claim page served');
+        $this->assertLogged('app', 'identity page served');
     }
 
     public function testIdentityPageUnclaimedKeepsSafeReturn(): void

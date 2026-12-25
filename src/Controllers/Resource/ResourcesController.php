@@ -12,7 +12,6 @@ use Amtgard\IdP\Persistence\Client\Repositories\UserOrkProfileRepository;
 use Amtgard\IdP\Persistence\Client\Repositories\UserRepository;
 use Amtgard\IdP\Persistence\Server\Repositories\ClientAccessRepository;
 use Amtgard\IdP\Persistence\Server\Repositories\UserClientAuthorizationRepository;
-use Amtgard\IdP\Services\Host\PrimaryHome;
 use Amtgard\IdP\Services\IdpEmailMigrationService;
 use Amtgard\IdP\Services\Mailbox\MailboxChallengePurpose;
 use Amtgard\IdP\Services\Mailbox\OrkFlowAMailDiagnostics;
@@ -60,7 +59,6 @@ class ResourcesController
     private IdpEmailMigrationService $emailMigration;
     private OrkClaimSendNonceService $orkClaimSendNonces;
     private IdpLogging $idpLogging;
-    private PrimaryHome $primaryHome;
 
 
     public function __construct(
@@ -85,7 +83,6 @@ class ResourcesController
         OrkLinkTokenService $orkLinkTokenService,
         IdpEmailMigrationService $emailMigration,
         OrkClaimSendNonceService $orkClaimSendNonces,
-        PrimaryHome $primaryHome,
     ) {
         $this->logger = $logger;
         $this->idpLogging = $idpLogging;
@@ -108,7 +105,6 @@ class ResourcesController
         $this->orkLinkTokenService = $orkLinkTokenService;
         $this->emailMigration = $emailMigration;
         $this->orkClaimSendNonces = $orkClaimSendNonces;
-        $this->primaryHome = $primaryHome;
     }
 
     #[OA\Get(

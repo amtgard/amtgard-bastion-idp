@@ -76,6 +76,7 @@ class BaseAuthController
 
         $profileUrl = $routeParser->urlFor('resources.profile');
         $storedRedirect = RedirectValidator::sanitizeOrNull($_SESSION['redirect'] ?? null);
+        unset($_SESSION['redirect']);
 
         $finalizeUrl = match ($redirectPolicy) {
             AuthorizationFinalizeRedirect::NewUserProfile => $profileUrl,

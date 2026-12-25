@@ -7,6 +7,7 @@ namespace Amtgard\IdP\Controllers\Resource;
 use Amtgard\IdP\Services\Host\PrimaryHome;
 use Amtgard\IdP\Utility\Log\IdpLogging;
 use Amtgard\IdP\Utility\Security\CurrentUserResolverInterface;
+use Amtgard\IdP\Utility\Security\RedirectValidator;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -47,13 +48,16 @@ final class PrimaryHomeController
         }
 
         $body = (array) $request->getParsedBody();
+        $returnTo = RedirectValidator::sanitizeOrNull(
+            isset($body['return_to']) && is_string($body['return_to']) ? $body['return_to'] : null,
+        );
         $rawHostId = $body['primary_host_id'] ?? '';
         if (!is_string($rawHostId) && !is_int($rawHostId)) {
-            return $this->invalid($response, (string) $user->getUserId());
+            return $this->invalid($response, (string) $user->getUserId(), $returnTo);
         }
         $rawHostId = trim((string) $rawHostId);
         if ($rawHostId !== '' && !ctype_digit($rawHostId)) {
-            return $this->invalid($response, (string) $user->getUserId());
+            return $this->invalid($response, (string) $user->getUserId(), $returnTo);
         }
         $primaryHostId = $rawHostId === '' ? null : (int) $rawHostId;
         $visibility = isset($body['primary_home_visibility']) && is_string($body['primary_home_visibility'])
@@ -70,16 +74,16 @@ final class PrimaryHomeController
 
         if ($result->ok) {
             return $response
-                ->withHeader('Location', '/resources/profile/identity?success=primary_home_' . $result->reason)
+                ->withHeader('Location', $this->identityLocation('success', 'primary_home_' . $result->reason, $returnTo))
                 ->withStatus(302);
         }
 
         return $response
-            ->withHeader('Location', '/resources/profile/identity?error=primary_home_' . $result->reason)
+            ->withHeader('Location', $this->identityLocation('error', 'primary_home_' . $result->reason, $returnTo))
             ->withStatus(302);
     }
 
-    private function invalid(Response $response, string $userUuid): Response
+    private function invalid(Response $response, string $userUuid, ?string $returnTo = null): Response
     {
         $this->idpLogging->app()->warning('primary home update rejected', [
             'user_uuid' => $userUuid,
@@ -87,7 +91,17 @@ final class PrimaryHomeController
         ]);
 
         return $response
-            ->withHeader('Location', '/resources/profile/identity?error=primary_home_invalid')
+            ->withHeader('Location', $this->identityLocation('error', 'primary_home_invalid', $returnTo))
             ->withStatus(302);
+    }
+
+    private function identityLocation(string $kind, string $code, ?string $returnTo): string
+    {
+        $location = '/resources/profile/identity?' . $kind . '=' . $code;
+        if ($returnTo !== null) {
+            $location .= '&return=' . rawurlencode($returnTo);
+        }
+
+        return $location;
     }
 }
