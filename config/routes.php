@@ -107,6 +107,13 @@ return function (App $app) {
             ->add(LocalIdpAuthMiddleware::class)
             ->setName('resources.profile.ork_usernames');
 
+        // Canonical username + primary home secondary page; the
+        // URL-addressable integration target (deep-link with
+        // ?return=<internal target> to resume after a claim).
+        $group->get('/profile/identity', [UsernameController::class, 'showIdentityPage'])
+            ->add(LocalIdpAuthMiddleware::class)
+            ->setName('resources.profile.identity');
+
         $group->get('/profile/username', [UsernameController::class, 'showClaimPage'])
             ->add(LocalIdpAuthMiddleware::class)
             ->setName('resources.profile.username');

@@ -80,7 +80,7 @@ class BaseAuthController
         $finalizeUrl = match ($redirectPolicy) {
             AuthorizationFinalizeRedirect::NewUserProfile => $profileUrl,
             AuthorizationFinalizeRedirect::ReturningUserWithStoredRedirect => $storedRedirect !== null
-                ? ($storedRedirect . "?jwt=$jwt")
+                ? (str_starts_with($storedRedirect, '/resources/') ? $storedRedirect : ($storedRedirect . "?jwt=$jwt"))
                 : $profileUrl,
         };
 

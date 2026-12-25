@@ -35,7 +35,7 @@ final class PrimaryHomeController
             . 'private is stored-only. No membership or rights are conferred.',
         tags: ['Host Registry'],
         security: [['idpSession' => []]],
-        responses: [new OA\Response(response: 302, description: 'Redirect to profile with success/error banner')],
+        responses: [new OA\Response(response: 302, description: 'Redirect to identity page with success/error banner')],
     )]
     public function update(Request $request, Response $response): Response
     {
@@ -70,12 +70,12 @@ final class PrimaryHomeController
 
         if ($result->ok) {
             return $response
-                ->withHeader('Location', '/resources/profile?success=primary_home_' . $result->reason)
+                ->withHeader('Location', '/resources/profile/identity?success=primary_home_' . $result->reason)
                 ->withStatus(302);
         }
 
         return $response
-            ->withHeader('Location', '/resources/profile?error=primary_home_' . $result->reason)
+            ->withHeader('Location', '/resources/profile/identity?error=primary_home_' . $result->reason)
             ->withStatus(302);
     }
 
@@ -87,7 +87,7 @@ final class PrimaryHomeController
         ]);
 
         return $response
-            ->withHeader('Location', '/resources/profile?error=primary_home_invalid')
+            ->withHeader('Location', '/resources/profile/identity?error=primary_home_invalid')
             ->withStatus(302);
     }
 }

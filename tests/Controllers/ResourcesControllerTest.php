@@ -275,7 +275,8 @@ class ResourcesControllerTest extends TestCase
             ->method('render')
             ->with('profile.twig', $this->callback(function ($context) {
                 return $context['isAdmin'] === true &&
-                       $context['canonicalUsername'] === 'canonical-handle' &&
+                       !array_key_exists('canonicalUsername', $context) &&
+                       !array_key_exists('primaryHomeHosts', $context) &&
                        $context['hasClientAccess'] === true &&
                        $context['avatarUrl'] === 'http://avatar' &&
                        $context['error'] === 'some_error' &&

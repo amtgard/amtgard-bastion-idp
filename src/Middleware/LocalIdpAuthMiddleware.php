@@ -92,8 +92,19 @@ class LocalIdpAuthMiddleware implements MiddlewareInterface
             'http_status' => 302,
         ]);
 
+        // URL-addressable secondary pages (canonical identity) must
+        // survive the login bounce: carry the sanitized internal
+        // target so finalizeAuthorization returns there.
+        $loginUrl = $routeParser->urlFor('auth.login');
+        $path = $request->getUri()->getPath();
+        if (in_array($path, ['/resources/profile/identity', '/resources/profile/username'], true)) {
+            $query = $request->getUri()->getQuery();
+            $target = '/resources/profile/identity' . ($query !== '' ? '?' . $query : '');
+            $loginUrl .= '?redirect=' . urlencode($target);
+        }
+
         return $response
-            ->withHeader('Location', $routeParser->urlFor('auth.login'))
+            ->withHeader('Location', $loginUrl)
             ->withStatus(302);
     }
 }

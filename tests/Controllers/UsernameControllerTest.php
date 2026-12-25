@@ -69,26 +69,26 @@ final class UsernameControllerTest extends TestCase
         $this->fail("No {$channel} log '{$message}'");
     }
 
-    public function testClaimPageUnauthenticatedRedirectsToLogin(): void
+    public function testIdentityPageUnauthenticatedRedirectsToLoginWithReturn(): void
     {
         $controller = $this->controller(null, $this->createMock(UsernameRegistry::class));
-        $response = $controller->showClaimPage(
-            (new ServerRequestFactory())->createServerRequest('GET', '/resources/profile/username'),
+        $response = $controller->showIdentityPage(
+            (new ServerRequestFactory())->createServerRequest('GET', '/resources/profile/identity'),
             (new ResponseFactory())->createResponse(),
         );
 
         $this->assertSame(302, $response->getStatusCode());
-        $this->assertSame('/auth/login', $response->getHeaderLine('Location'));
+        $this->assertSame('/auth/login?redirect=' . urlencode('/resources/profile/identity'), $response->getHeaderLine('Location'));
         $this->assertLogged('app', 'username claim page redirect unauthenticated');
     }
 
-    public function testClaimPageShowsClaimedNameAndSanitizesReturn(): void
+    public function testIdentityPageShowsClaimedNameAndSanitizesReturn(): void
     {
         $registry = $this->createMock(UsernameRegistry::class);
         $registry->method('claimedUsernameFor')->with('user-1')->willReturn('ada');
         $twig = $this->createMock(TwigEnvironment::class);
         $twig->expects($this->once())->method('render')
-            ->with('username_claim.twig', $this->callback(static function (array $context): bool {
+            ->with('profile_identity.twig', $this->callback(static function (array $context): bool {
                 return $context['claimedUsername'] === 'ada'
                     && $context['error'] === 'username_invalid'
                     && $context['returnTo'] === null;
@@ -97,22 +97,22 @@ final class UsernameControllerTest extends TestCase
 
         $controller = $this->controller($this->user(), $registry, $twig);
         $request = (new ServerRequestFactory())
-            ->createServerRequest('GET', '/resources/profile/username')
+            ->createServerRequest('GET', '/resources/profile/identity')
             ->withQueryParams(['error' => 'username_invalid', 'return' => 'https://evil.example/phish']);
-        $response = $controller->showClaimPage($request, (new ResponseFactory())->createResponse());
+        $response = $controller->showIdentityPage($request, (new ResponseFactory())->createResponse());
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame('claim page', (string) $response->getBody());
         $this->assertLogged('app', 'username claim page served');
     }
 
-    public function testClaimPageUnclaimedKeepsSafeReturn(): void
+    public function testIdentityPageUnclaimedKeepsSafeReturn(): void
     {
         $registry = $this->createMock(UsernameRegistry::class);
         $registry->method('claimedUsernameFor')->willReturn(null);
         $twig = $this->createMock(TwigEnvironment::class);
         $twig->method('render')
-            ->with('username_claim.twig', $this->callback(static function (array $context): bool {
+            ->with('profile_identity.twig', $this->callback(static function (array $context): bool {
                 return $context['claimedUsername'] === null
                     && $context['returnTo'] === '/oauth/authorize';
             }))
@@ -120,10 +120,24 @@ final class UsernameControllerTest extends TestCase
 
         $controller = $this->controller($this->user(), $registry, $twig);
         $request = (new ServerRequestFactory())
-            ->createServerRequest('GET', '/resources/profile/username')
+            ->createServerRequest('GET', '/resources/profile/identity')
             ->withQueryParams(['return' => '/oauth/authorize']);
-        $response = $controller->showClaimPage($request, (new ResponseFactory())->createResponse());
+        $response = $controller->showIdentityPage($request, (new ResponseFactory())->createResponse());
         $this->assertSame('form', (string) $response->getBody());
+    }
+
+    public function testLegacyClaimUrlRedirectsToIdentityPreservingQuery(): void
+    {
+        $controller = $this->controller($this->user(), $this->createMock(UsernameRegistry::class));
+        $request = (new ServerRequestFactory())
+            ->createServerRequest('GET', '/resources/profile/username?return=%2Foauth%2Fauthorize');
+        $response = $controller->showClaimPage($request, (new ResponseFactory())->createResponse());
+
+        $this->assertSame(302, $response->getStatusCode());
+        $this->assertSame(
+            '/resources/profile/identity?return=%2Foauth%2Fauthorize',
+            $response->getHeaderLine('Location'),
+        );
     }
 
     public function testAvailabilityUnauthenticated(): void
@@ -211,7 +225,7 @@ final class UsernameControllerTest extends TestCase
             (new ResponseFactory())->createResponse(),
         );
 
-        $this->assertSame('/auth/login', $response->getHeaderLine('Location'));
+        $this->assertSame('/auth/login?redirect=' . urlencode('/resources/profile/identity'), $response->getHeaderLine('Location'));
         $this->assertLogged('app', 'username claim redirect unauthenticated');
     }
 
@@ -227,7 +241,7 @@ final class UsernameControllerTest extends TestCase
                 ->withParsedBody(['username' => 'ada']),
             (new ResponseFactory())->createResponse(),
         );
-        $this->assertSame('/resources/profile?success=username_claimed', $plain->getHeaderLine('Location'));
+        $this->assertSame('/resources/profile/identity?success=username_claimed', $plain->getHeaderLine('Location'));
 
         $withReturn = $controller->claim(
             (new ServerRequestFactory())->createServerRequest('POST', '/resources/profile/username')
@@ -242,9 +256,9 @@ final class UsernameControllerTest extends TestCase
     {
         $cases = [
             'already_claimed' => '/resources/profile?error=username_already_claimed',
-            'invalid' => '/resources/profile/username?error=username_invalid',
-            'unavailable' => '/resources/profile/username?error=username_unavailable',
-            'mirror_failed' => '/resources/profile/username?error=username_claim_failed',
+            'invalid' => '/resources/profile/identity?error=username_invalid',
+            'unavailable' => '/resources/profile/identity?error=username_unavailable',
+            'mirror_failed' => '/resources/profile/identity?error=username_claim_failed',
         ];
         foreach ($cases as $reason => $location) {
             $registry = $this->createMock(UsernameRegistry::class);
@@ -273,7 +287,7 @@ final class UsernameControllerTest extends TestCase
             (new ResponseFactory())->createResponse(),
         );
         $this->assertSame(
-            '/resources/profile/username?error=username_invalid&return=%2Foauth%2Fauthorize',
+            '/resources/profile/identity?error=username_invalid&return=%2Foauth%2Fauthorize',
             $response->getHeaderLine('Location'),
         );
     }

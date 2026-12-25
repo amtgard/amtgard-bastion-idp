@@ -27,7 +27,7 @@ final class UsernameRegistryIntegTest extends IntegTestCase
         $this->assertAvailability($http, 'admin', false, 'unavailable');
         $this->assertAvailability($http, 'integ-player', true, 'ok');
 
-        $claimPage = $http->get('/resources/profile/username');
+        $claimPage = $http->get('/resources/profile/identity');
         $this->assertSame(200, $claimPage->getStatusCode(), (string) $claimPage->getBody());
         $csrf = $http->parseCsrfToken((string) $claimPage->getBody());
 
@@ -46,7 +46,7 @@ final class UsernameRegistryIntegTest extends IntegTestCase
         $this->assertStringContainsString('permanent handle', (string) $profileAfter->getBody());
 
         // Idempotent re-submit of the same name; a different name is rejected.
-        $claimPageAfter = $http->get('/resources/profile/username');
+        $claimPageAfter = $http->get('/resources/profile/identity');
         $this->assertStringContainsString('integ-player', (string) $claimPageAfter->getBody());
         $csrfAfter = $http->parseCsrfToken((string) $http->get('/resources/profile')->getBody());
         $rename = $http->postForm('/resources/profile/username', [
@@ -173,7 +173,7 @@ final class UsernameRegistryIntegTest extends IntegTestCase
 
     private function claimUsername(IntegHttp $http, string $username): void
     {
-        $claimPage = $http->get('/resources/profile/username');
+        $claimPage = $http->get('/resources/profile/identity');
         $this->assertSame(200, $claimPage->getStatusCode(), (string) $claimPage->getBody());
         $csrf = $http->parseCsrfToken((string) $claimPage->getBody());
         $claim = $http->postForm('/resources/profile/username', [

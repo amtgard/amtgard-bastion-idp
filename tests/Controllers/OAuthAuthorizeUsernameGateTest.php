@@ -89,7 +89,7 @@ final class OAuthAuthorizeUsernameGateTest extends TestCase
 
         $this->assertSame(302, $result->getStatusCode());
         $this->assertSame(
-            '/resources/profile/username?return=' . urlencode('/oauth/authorize'),
+            '/resources/profile/identity?return=' . urlencode('/oauth/authorize'),
             $result->getHeaderLine('Location'),
         );
         // The serialized auth request survives so claiming resumes the flow.
@@ -114,7 +114,7 @@ final class OAuthAuthorizeUsernameGateTest extends TestCase
 
         $gated = $this->handle([]);
         $this->assertSame(302, $gated->getStatusCode());
-        $this->assertStringStartsWith('/resources/profile/username', $gated->getHeaderLine('Location'));
+        $this->assertStringStartsWith('/resources/profile/identity', $gated->getHeaderLine('Location'));
 
         // User claims on the claim page, which returns to /oauth/authorize
         // with no OAuth params; the stored request resumes.
@@ -185,7 +185,7 @@ final class OAuthAuthorizeUsernameGateTest extends TestCase
             'http://test-redirect?error=interaction_required&state=test-state',
             $result->getHeaderLine('Location'),
         );
-        $this->assertStringNotContainsString('/resources/profile/username', $result->getHeaderLine('Location'));
+        $this->assertStringNotContainsString('/resources/profile/identity', $result->getHeaderLine('Location'));
         $this->assertFalse($this->store->hasAuthRequest());
         $this->assertFalse($this->store->hasPrompt());
         $this->assertGateLogged('interaction_required', Level::Info);

@@ -94,7 +94,7 @@ final class PrimaryHomeControllerTest extends TestCase
 
         $this->assertSame(302, $response->getStatusCode());
         $this->assertSame(
-            '/resources/profile?success=primary_home_updated',
+            '/resources/profile/identity?success=primary_home_updated',
             $response->getHeaderLine('Location'),
         );
         $this->assertLogged('primary home update submitted', 'updated');
@@ -114,7 +114,7 @@ final class PrimaryHomeControllerTest extends TestCase
         ]);
 
         $this->assertSame(
-            '/resources/profile?success=primary_home_cleared',
+            '/resources/profile/identity?success=primary_home_cleared',
             $response->getHeaderLine('Location'),
         );
         $this->assertLogged('primary home update submitted', 'cleared');
@@ -131,7 +131,7 @@ final class PrimaryHomeControllerTest extends TestCase
         $response = $this->post($this->controller($this->user(), $primaryHome), []);
 
         $this->assertSame(
-            '/resources/profile?error=primary_home_invalid_visibility',
+            '/resources/profile/identity?error=primary_home_invalid_visibility',
             $response->getHeaderLine('Location'),
         );
         $this->assertLogged('primary home update submitted', 'invalid_visibility');
@@ -149,7 +149,7 @@ final class PrimaryHomeControllerTest extends TestCase
         ]);
 
         $this->assertSame(
-            '/resources/profile?error=primary_home_host_not_active',
+            '/resources/profile/identity?error=primary_home_host_not_active',
             $response->getHeaderLine('Location'),
         );
         $this->assertLogged('primary home update submitted', 'host_not_active');
@@ -166,7 +166,7 @@ final class PrimaryHomeControllerTest extends TestCase
         ]);
 
         $this->assertSame(
-            '/resources/profile?error=primary_home_invalid',
+            '/resources/profile/identity?error=primary_home_invalid',
             $response->getHeaderLine('Location'),
         );
         $this->assertLogged('primary home update rejected', 'invalid_host_id');
@@ -183,7 +183,7 @@ final class PrimaryHomeControllerTest extends TestCase
         ]);
 
         $this->assertSame(
-            '/resources/profile?error=primary_home_invalid',
+            '/resources/profile/identity?error=primary_home_invalid',
             $response->getHeaderLine('Location'),
         );
         $this->assertLogged('primary home update rejected', 'invalid_host_id');

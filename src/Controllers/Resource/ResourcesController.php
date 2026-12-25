@@ -302,24 +302,7 @@ class ResourcesController
         $isAdmin = false;
         $hasClientAccess = false;
         $clients = [];
-        $canonicalUsername = null;
-        $primaryHomeState = [
-            'hosts' => [],
-            'primaryHostId' => null,
-            'visibility' => 'private',
-            'primaryHost' => null,
-        ];
         if ($user) {
-            // Primary-home preference (design §5): active hosts to pick
-            // from plus the current selection/visibility. Routing only.
-            $primaryHomeState = $this->primaryHome->profileState((string) $user->getUserId());
-            // users.username is the canonical-handle mirror (design §3.1);
-            // empty means unclaimed.
-            $mirror = $user->getUsername();
-            $canonicalUsername = is_string($mirror) && trim($mirror) !== '' ? trim($mirror) : null;
-            $this->idpLogging->app()->debug('profile canonical username', [
-                'claimed' => $canonicalUsername !== null,
-            ]);
             $isAdmin = $this->userAuthority->isAdmin($user);
             $hasClientAccess = $this->clientAccessRepository->userHasAnyAccess($user->getId());
             $clients = $this->clientRepository->findActiveClientsForUser($user->getId());
@@ -346,11 +329,6 @@ class ResourcesController
             'pendingRedirect' => $pendingRedirect !== null,
             'sessionUserId' => $_SESSION['user_id'] ?? null,
             'orkClaimPending' => $orkClaimPending,
-            'canonicalUsername' => $canonicalUsername,
-            'primaryHomeHosts' => $primaryHomeState['hosts'],
-            'primaryHostId' => $primaryHomeState['primaryHostId'],
-            'primaryHomeVisibility' => $primaryHomeState['visibility'],
-            'primaryHomeHost' => $primaryHomeState['primaryHost'],
         ]));
 
         return $response;

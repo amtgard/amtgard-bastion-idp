@@ -29,7 +29,7 @@ final class UsernameAuthorizeGateIntegTest extends IntegTestCase
         ));
         $this->assertSame(302, $authorize->getStatusCode(), (string) $authorize->getBody());
         $this->assertTrue(
-            $http->isRedirectToPath($authorize, '/resources/profile/username'),
+            $http->isRedirectToPath($authorize, '/resources/profile/identity'),
             'Gated authorize must redirect to claim page; location=' . $authorize->getHeaderLine('Location'),
         );
         parse_str((string) parse_url($authorize->getHeaderLine('Location'), PHP_URL_QUERY), $query);
@@ -55,7 +55,7 @@ final class UsernameAuthorizeGateIntegTest extends IntegTestCase
 
         // Back-button/race: revisiting the claim page already claimed
         // offers a Continue link back into the stored authorize flow.
-        $claimPageAfter = $http->get('/resources/profile/username?return=' . urlencode('/oauth/authorize'));
+        $claimPageAfter = $http->get('/resources/profile/identity?return=' . urlencode('/oauth/authorize'));
         $this->assertSame(200, $claimPageAfter->getStatusCode(), (string) $claimPageAfter->getBody());
         $this->assertStringContainsString('integ-gated-player', (string) $claimPageAfter->getBody());
         $this->assertStringContainsString('href="/oauth/authorize"', (string) $claimPageAfter->getBody());
@@ -78,7 +78,7 @@ final class UsernameAuthorizeGateIntegTest extends IntegTestCase
             $state,
         ));
         $this->assertFalse(
-            $http->isRedirectToPath($authorize, '/resources/profile/username'),
+            $http->isRedirectToPath($authorize, '/resources/profile/identity'),
             'Claimed user must not hit the claim gate; location=' . $authorize->getHeaderLine('Location'),
         );
 
@@ -98,7 +98,7 @@ final class UsernameAuthorizeGateIntegTest extends IntegTestCase
             $state,
         ));
         $this->assertFalse(
-            $http->isRedirectToPath($authorize, '/resources/profile/username'),
+            $http->isRedirectToPath($authorize, '/resources/profile/identity'),
             'Unflagged client must not gate; location=' . $authorize->getHeaderLine('Location'),
         );
 
@@ -135,7 +135,7 @@ final class UsernameAuthorizeGateIntegTest extends IntegTestCase
             $state,
         ));
         $this->assertTrue(
-            $http->isRedirectToPath($retry, '/resources/profile/username'),
+            $http->isRedirectToPath($retry, '/resources/profile/identity'),
             'Interactive retry must reach claim gate; location=' . $retry->getHeaderLine('Location'),
         );
     }
@@ -183,7 +183,7 @@ final class UsernameAuthorizeGateIntegTest extends IntegTestCase
             $state,
         ));
         $this->assertTrue(
-            $playerHttp->isRedirectToPath($authorize, '/resources/profile/username'),
+            $playerHttp->isRedirectToPath($authorize, '/resources/profile/identity'),
             'Admin-flagged client must gate; location=' . $authorize->getHeaderLine('Location'),
         );
 
@@ -206,7 +206,7 @@ final class UsernameAuthorizeGateIntegTest extends IntegTestCase
         // The player's stored auth request resumes; gate no longer applies.
         $resumed = $playerHttp->get('/oauth/authorize');
         $this->assertFalse(
-            $playerHttp->isRedirectToPath($resumed, '/resources/profile/username'),
+            $playerHttp->isRedirectToPath($resumed, '/resources/profile/identity'),
             'Cleared flag must stop gating; location=' . $resumed->getHeaderLine('Location'),
         );
         $code = $this->approveAndCaptureCode($playerHttp, $state, $resumed);
@@ -268,7 +268,7 @@ final class UsernameAuthorizeGateIntegTest extends IntegTestCase
 
     private function claimUsername(IntegHttp $http, string $username): void
     {
-        $claimPage = $http->get('/resources/profile/username');
+        $claimPage = $http->get('/resources/profile/identity');
         $this->assertSame(200, $claimPage->getStatusCode(), (string) $claimPage->getBody());
         $csrf = $http->parseCsrfToken((string) $claimPage->getBody());
         $claim = $http->postForm('/resources/profile/username', [
