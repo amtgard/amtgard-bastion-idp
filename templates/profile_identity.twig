@@ -1,19 +1,19 @@
 {% extends "base.twig" %}
 
-{% block title %}Canonical Username &amp; Primary Home - Amtgard Identity Provider{% endblock %}
+{% block title %}Identity - Amtgard Identity Provider{% endblock %}
 {% block content %}
     <h1 class="text-3xl font-serif font-bold text-secondary mb-2">
         <a href="/" class="hover:text-secondary-dark transition-colors">Amtgard Identity Provider</a>
     </h1>
-    <h2 class="text-2xl font-serif font-semibold text-tertiary mb-6">Canonical Username &amp; Primary Home</h2>
+    <h2 class="text-2xl font-serif font-semibold text-tertiary mb-6">Identity</h2>
 
     {% if success == 'username_claimed' %}
         <div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative mb-6" role="alert">
-            <span class="block sm:inline">Canonical username claimed. It is your permanent handle across Amtgard systems.</span>
+            <span class="block sm:inline">Canonical username claimed.</span>
         </div>
     {% elseif error == 'username_already_claimed' %}
         <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
-            <span class="block sm:inline">You already have a canonical username, and it cannot be changed from this page. Contact an administrator if it must change.</span>
+            <span class="block sm:inline">You already have a canonical username.</span>
         </div>
     {% elseif success == 'primary_home_updated' or success == 'primary_home_cleared' or success == 'primary_home_unchanged' %}
         <div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative mb-6" role="alert">
@@ -21,17 +21,16 @@
         </div>
     {% elseif error == 'primary_home_host_not_active' %}
         <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
-            <span class="block sm:inline">That host is not currently active, so it cannot be chosen as your primary home.</span>
+            <span class="block sm:inline">That host is not currently active.</span>
         </div>
     {% elseif error == 'primary_home_host_not_found' or error == 'primary_home_invalid' or error == 'primary_home_invalid_visibility' %}
         <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
-            <span class="block sm:inline">That primary home choice could not be saved. Pick a host from the list and try again.</span>
+            <span class="block sm:inline">That primary home choice could not be saved.</span>
         </div>
     {% endif %}
 
     <div class="mb-8">
         <h3 class="text-xl font-serif font-semibold text-tertiary mb-1">Canonical Username</h3>
-        <p class="text-sm text-gray-500 mb-4 leading-snug">Your permanent handle across Amtgard systems &mdash; separate from your ORK player record.</p>
     {% if error == 'username_invalid' %}
         <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
             <span class="block sm:inline">That username is not valid. Use 3&ndash;30 characters: lowercase letters, digits, <code>-</code> or <code>_</code>, starting and ending with a letter or digit.</span>
@@ -50,10 +49,6 @@
         <div class="bg-gray-50 p-6 rounded-lg border border-gray-200 mb-8">
             <p class="text-sm text-gray-500 mb-1">Your canonical username</p>
             <p class="font-bold text-2xl text-gray-800">{{ claimedUsername }}</p>
-            <p class="text-sm text-gray-600 mt-3 leading-snug">
-                This is your permanent handle across Amtgard systems. It cannot be changed
-                from this page; contact an administrator if it must change.
-            </p>
             {% if returnTo %}
                 <p class="mt-4">
                     <a href="{{ returnTo }}" class="bg-primary hover:bg-primary-dark text-white font-bold py-2 px-4 rounded inline-block">Continue</a>
@@ -61,12 +56,6 @@
             {% endif %}
         </div>
     {% else %}
-        <p class="text-sm text-gray-600 mb-4 leading-snug">
-            Claim your permanent handle. It is used verbatim as your username on connected
-            Amtgard systems, it is yours alone, and it <strong>cannot be changed later</strong>
-            except by an administrator. Choose carefully &mdash; your display name can still
-            differ on each system.
-        </p>
         <form action="/resources/profile/username" method="POST" class="max-w-md mb-8">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
             {% if returnTo %}
@@ -77,10 +66,7 @@
                 <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
                        id="canonical-username" name="username" type="text" autocomplete="off"
                        autocapitalize="none" spellcheck="false" minlength="3" maxlength="30" required>
-                <p id="username-availability" class="text-sm mt-2 text-gray-500" aria-live="polite">
-                    3&ndash;30 characters: lowercase letters, digits, <code>-</code> or <code>_</code>,
-                    starting and ending with a letter or digit.
-                </p>
+                <p id="username-availability" class="text-sm mt-2 text-gray-500" aria-live="polite"></p>
             </div>
             <button class="bg-primary hover:bg-primary-dark text-white font-bold py-2 px-4 rounded" type="submit">
                 Claim Username
@@ -124,7 +110,6 @@
 
             <div class="mb-8">
                 <h3 class="text-xl font-serif font-semibold text-tertiary mb-1">Primary Home</h3>
-                <p class="text-sm text-gray-500 mb-4 leading-snug">Where you are reachable across Amtgard systems &mdash; a routing preference only. It does not join you to that host or grant any rights there.</p>
                 <div class="bg-gray-50 p-6 rounded-lg border border-gray-200">
                     {% if primaryHomeHost and primaryHomeHost.status != 'active' %}
                         <p class="text-sm text-amber-700 mb-4 leading-snug">Your selected host ({{ primaryHomeHost.domain }}) is currently {{ primaryHomeHost.status }}. Your preference is kept, but it is not shared while the host is not active.</p>
@@ -149,10 +134,9 @@
                         <div class="mb-4">
                             <label class="block text-gray-700 text-sm font-bold mb-2" for="primary-home-visibility">Visibility</label>
                             <select class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="primary-home-visibility" name="primary_home_visibility">
-                                <option value="private"{% if primaryHomeVisibility != 'public' %} selected{% endif %}>Private &mdash; stored only, never shared</option>
-                                <option value="public"{% if primaryHomeVisibility == 'public' %} selected{% endif %}>Public &mdash; share where I am reachable</option>
+                                <option value="private"{% if primaryHomeVisibility != 'public' %} selected{% endif %}>Private</option>
+                                <option value="public"{% if primaryHomeVisibility == 'public' %} selected{% endif %}>Public</option>
                             </select>
-                            <span class="block text-sm text-gray-500 mt-1 leading-snug">Public reveals your primary host's domain to connected systems when you sign in. Private is never shared.</span>
                         </div>
                         <button class="bg-primary hover:bg-primary-dark text-white font-bold py-2 px-4 rounded" type="submit">Save Primary Home</button>
                     </form>

@@ -47,7 +47,7 @@ final class UsernameRegistryIntegTest extends IntegTestCase
 
         $identityAfter = $http->get('/resources/profile/identity');
         $this->assertStringContainsString('integ-player', (string) $identityAfter->getBody());
-        $this->assertStringContainsString('permanent handle', (string) $identityAfter->getBody());
+        $this->assertStringNotContainsString('permanent handle', (string) $identityAfter->getBody());
 
         // Idempotent re-submit of the same name; a different name is rejected.
         $claimPageAfter = $http->get('/resources/profile/identity');
