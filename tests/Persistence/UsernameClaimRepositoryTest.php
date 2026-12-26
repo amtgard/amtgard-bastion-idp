@@ -204,4 +204,27 @@ final class UsernameClaimRepositoryTest extends TestCase
         $this->assertSame('{"note":"kingdom"}', $params['details']);
         $this->assertSame('', $this->executions[1]['params']['actor_user_id']);
     }
+
+    public function testSearchIndexByPrefixSqlAndHydration(): void
+    {
+        $repo = new UsernameClaimRepository($this->database($this->recordSet([
+            ['username' => 'megiddo', 'name' => 'Noah S', 'primary_host' => 'staging.rhorho.net'],
+            ['username' => 'megatron', 'name' => '', 'primary_host' => ''],
+        ])));
+        $rows = $repo->searchIndexByPrefix('meg_%', 10);
+
+        $this->assertSame([
+            ['username' => 'megiddo', 'name' => 'Noah S', 'primary_host' => 'staging.rhorho.net'],
+            ['username' => 'megatron', 'name' => null, 'primary_host' => null],
+        ], $rows);
+        $sql = $this->executions[0]['sql'];
+        $this->assertStringContainsString('FROM user_search_index', $sql);
+        $this->assertStringContainsString('username IS NOT NULL', $sql);
+        // Email is a search key only: matched in WHERE, never selected.
+        $this->assertStringContainsString('email LIKE', $sql);
+        $this->assertStringNotContainsString('SELECT username, name, email', $sql);
+        $this->assertSame('meg\\_\\%%', $this->executions[0]['params']['pattern_username']);
+        $this->assertSame('% meg\\_\\%%', $this->executions[0]['params']['word_pattern']);
+        $this->assertSame(10, $this->executions[0]['params']['limit']);
+    }
 }

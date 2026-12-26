@@ -60,6 +60,17 @@ interface UsernameClaimRepositoryInterface
      */
     public function searchClaims(string $query, int $limit): array;
 
+    /**
+     * Partial people search over the denormalized user_search_index
+     * (key/username/name/email/primary_home): prefix match on
+     * username, name (or a name word), or email. Email is a search
+     * key only and is never selected. Only rows with a claimed
+     * username return.
+     *
+     * @return list<array{username: string, name: string|null, primary_host: string|null}>
+     */
+    public function searchIndexByPrefix(string $prefix, int $limit): array;
+
     /** @param array<string, mixed> $details */
     public function audit(?string $actorUserId, string $action, string $subject, array $details): void;
 }

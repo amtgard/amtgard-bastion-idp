@@ -159,6 +159,46 @@ final class UsernameClaimRepository implements UsernameClaimRepositoryInterface
     }
 
     #[\Override]
+    public function searchIndexByPrefix(string $prefix, int $limit): array
+    {
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $prefix);
+        // Backed by user_search_index (denormalized, trigger-kept):
+        // prefix match on username / name / name-word / email.
+        // Email is matched but never selected.
+        $recordSet = $this->execute(
+            'SELECT username, name, primary_home AS primary_host '
+            . 'FROM user_search_index '
+            . 'WHERE username IS NOT NULL AND ('
+            . "username LIKE :pattern_username ESCAPE '\\\\' "
+            . "OR name LIKE :pattern_name ESCAPE '\\\\' "
+            . "OR name LIKE :word_pattern ESCAPE '\\\\' "
+            . "OR email LIKE :pattern_email ESCAPE '\\\\') "
+            . 'ORDER BY (username = :exact) DESC, '
+            . "username LIKE :pattern_order ESCAPE '\\\\' DESC, username ASC "
+            . 'LIMIT :limit',
+            [
+                'pattern_username' => $escaped . '%',
+                'pattern_name' => $escaped . '%',
+                'word_pattern' => '% ' . $escaped . '%',
+                'pattern_email' => $escaped . '%',
+                'exact' => $prefix,
+                'pattern_order' => $escaped . '%',
+                'limit' => $limit,
+            ],
+        );
+        $rows = [];
+        while ($recordSet->next()) {
+            $rows[] = [
+                'username' => (string) $recordSet->username,
+                'name' => self::nullableString($recordSet->name),
+                'primary_host' => self::nullableString($recordSet->primary_host),
+            ];
+        }
+
+        return $rows;
+    }
+
+    #[\Override]
     public function audit(?string $actorUserId, string $action, string $subject, array $details): void
     {
         $this->execute(

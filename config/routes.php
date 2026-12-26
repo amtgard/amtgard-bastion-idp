@@ -14,6 +14,7 @@ use Amtgard\IdP\Controllers\PolicyController;
 use Amtgard\IdP\Controllers\Resource\ClientPolicyClaimsController;
 use Amtgard\IdP\Controllers\Resource\ClientServiceFormatController;
 use Amtgard\IdP\Controllers\Resource\ClientUserLookupController;
+use Amtgard\IdP\Controllers\Resource\ClientUsernameSearchController;
 use Amtgard\IdP\Controllers\Resource\ClientUserMetadataController;
 use Amtgard\IdP\Controllers\Resource\LogsController;
 use Amtgard\IdP\Controllers\Resource\LowLatencyController;
@@ -216,6 +217,14 @@ return function (App $app) {
         $group->get('/client/users/by-email', [ClientUserLookupController::class, 'resolveUserByEmail'])
             ->add(ConfidentialClientAuthMiddleware::class)
             ->setName('resources.client.users.by_email');
+
+        // Global canonical-username prefix search for host tagging:
+        // confidential-client credentials only (no iam_service), claimed
+        // names + public primary host, no PII. See
+        // docs/username-search-api.md.
+        $group->get('/client/usernames/search', [ClientUsernameSearchController::class, 'search'])
+            ->add(ConfidentialClientCredentialMiddleware::class)
+            ->setName('resources.client.usernames.search');
 
         $group->put('/client/user-metadata', [ClientUserMetadataController::class, 'upsertUserMetadata'])
             ->add(ConfidentialClientAuthMiddleware::class)
