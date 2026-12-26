@@ -50,7 +50,7 @@ final class CreateUserSearchIndex extends AbstractMigration
         // from the registry of record (claimed only), never the
         // users.username mirror.
         $this->execute(<<<'SQL'
-            CREATE PROCEDURE rebuild_user_search_index(IN p_search_key VARCHAR(36))
+            CREATE PROCEDURE rebuild_user_search_index(IN p_search_key VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci)
             BEGIN
                 IF p_search_key IS NULL OR p_search_key = '' THEN
                     SELECT 1 INTO @noop;
