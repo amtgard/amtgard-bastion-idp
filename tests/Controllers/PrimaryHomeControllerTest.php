@@ -79,13 +79,13 @@ final class PrimaryHomeControllerTest extends TestCase
         $this->assertLogged('primary home update redirect unauthenticated');
     }
 
-    public function testSetPublicHostRedirectsWithSuccess(): void
+    public function testSetHostRedirectsWithSuccessIgnoringLegacyVisibility(): void
     {
         $primaryHome = $this->createMock(PrimaryHome::class);
         $primaryHome->expects($this->once())
             ->method('update')
-            ->with('user-1', 3, 'public')
-            ->willReturn(new PrimaryHomeResult(true, 'updated', 3, 'public'));
+            ->with('user-1', 3)
+            ->willReturn(new PrimaryHomeResult(true, 'updated', 3));
 
         $response = $this->post($this->controller($this->user(), $primaryHome), [
             'primary_host_id' => '3',
@@ -105,8 +105,8 @@ final class PrimaryHomeControllerTest extends TestCase
         $primaryHome = $this->createMock(PrimaryHome::class);
         $primaryHome->expects($this->once())
             ->method('update')
-            ->with('user-1', null, 'private')
-            ->willReturn(new PrimaryHomeResult(true, 'cleared', null, 'private'));
+            ->with('user-1', null)
+            ->willReturn(new PrimaryHomeResult(true, 'cleared', null));
 
         $response = $this->post($this->controller($this->user(), $primaryHome), [
             'primary_host_id' => '',
@@ -120,28 +120,29 @@ final class PrimaryHomeControllerTest extends TestCase
         $this->assertLogged('primary home update submitted', 'cleared');
     }
 
-    public function testMissingFieldsClearWithEmptyVisibility(): void
+    public function testMissingFieldsClearPreference(): void
     {
+        // No visibility field exists anymore; a bare POST clears.
         $primaryHome = $this->createMock(PrimaryHome::class);
         $primaryHome->expects($this->once())
             ->method('update')
-            ->with('user-1', null, '')
-            ->willReturn(new PrimaryHomeResult(false, 'invalid_visibility', null, 'private'));
+            ->with('user-1', null)
+            ->willReturn(new PrimaryHomeResult(true, 'cleared', null));
 
         $response = $this->post($this->controller($this->user(), $primaryHome), []);
 
         $this->assertSame(
-            '/resources/profile/identity?error=primary_home_invalid_visibility',
+            '/resources/profile/identity?success=primary_home_cleared',
             $response->getHeaderLine('Location'),
         );
-        $this->assertLogged('primary home update submitted', 'invalid_visibility');
+        $this->assertLogged('primary home update submitted', 'cleared');
     }
 
     public function testRejectedHostRedirectsWithError(): void
     {
         $primaryHome = $this->createMock(PrimaryHome::class);
         $primaryHome->method('update')
-            ->willReturn(new PrimaryHomeResult(false, 'host_not_active', null, 'private'));
+            ->willReturn(new PrimaryHomeResult(false, 'host_not_active', null));
 
         $response = $this->post($this->controller($this->user(), $primaryHome), [
             'primary_host_id' => 4,
@@ -193,8 +194,8 @@ final class PrimaryHomeControllerTest extends TestCase
     {
         $primaryHome = $this->createMock(PrimaryHome::class);
         $primaryHome->method('update')->willReturnOnConsecutiveCalls(
-            new PrimaryHomeResult(true, 'cleared', null, 'private'),
-            new PrimaryHomeResult(false, 'host_not_active', null, 'private'),
+            new PrimaryHomeResult(true, 'cleared', null),
+            new PrimaryHomeResult(false, 'host_not_active', null),
         );
         $controller = $this->controller($this->user(), $primaryHome);
         $body = ['primary_host_id' => '', 'primary_home_visibility' => 'private', 'return_to' => '/oauth/authorize'];
@@ -207,7 +208,7 @@ final class PrimaryHomeControllerTest extends TestCase
     public function testUnsafeReturnToDropped(): void
     {
         $primaryHome = $this->createMock(PrimaryHome::class);
-        $primaryHome->method('update')->willReturn(new PrimaryHomeResult(true, 'cleared', null, 'private'));
+        $primaryHome->method('update')->willReturn(new PrimaryHomeResult(true, 'cleared', null));
         $response = $this->post($this->controller($this->user(), $primaryHome), [
             'primary_host_id' => '', 'primary_home_visibility' => 'private', 'return_to' => '//evil.example',
         ]);

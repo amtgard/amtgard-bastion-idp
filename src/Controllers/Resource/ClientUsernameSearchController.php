@@ -42,8 +42,9 @@ final class ClientUsernameSearchController
         operationId: 'clientSearchUsernames',
         summary: 'Partial-search people by username, name, or email prefix',
         description: 'Confidential-client Basic auth, backed by user_search_index. '
-            . 'Claimed usernames only; primary_host is the public primary-home '
-            . 'domain or null. Email is a search key only, never returned.',
+            . 'Claimed usernames only; primary_host is the primary-home '
+            . 'domain (always public when set and the host is active) or null. '
+            . 'Email is a search key only, never returned.',
         tags: ['Client'],
         security: [['clientBasicAuth' => []]],
         parameters: [

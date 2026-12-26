@@ -6,7 +6,10 @@ namespace Amtgard\IdP\Services\Username;
 
 /**
  * Consistency check/repair for the denormalized user_search_index
- * (key/username/name/email/primary_home). Triggers keep it current
+ * (key/username/name/email/primary_home). primary_home is the
+ * primary-host domain whenever set + host active (always public;
+ * the deprecated visibility column is never consulted). Triggers
+ * keep it current
  * in normal operation; this reconciler is the belt-and-braces job:
  * --check reports drift (missing/extra/stale rows), --fix rebuilds
  * the projection from the primary tables. See
@@ -24,8 +27,7 @@ final class UserSearchIndexReconciler
                 NULLIF(TRIM(u.first_name), ''),
                 NULLIF(TRIM(u.last_name), ''))), '') AS name,
             NULLIF(TRIM(u.email), '') AS email,
-            CASE WHEN u.primary_home_visibility = 'public'
-                      AND h.status = 'active'
+            CASE WHEN h.status = 'active'
                  THEN h.domain ELSE NULL END AS primary_home
         FROM users u
         LEFT JOIN username_claims c

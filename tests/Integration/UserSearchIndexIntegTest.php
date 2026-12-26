@@ -79,7 +79,8 @@ final class UserSearchIndexIntegTest extends IntegTestCase
         $this->assertNull($row['username']);
         $this->assertSame(IntegFixtures::PLAYER_EMAIL, $row['email']);
 
-        // Claim + public primary home flow into the index by trigger.
+        // Claim + primary home (legacy visibility='private' row:
+        // always public when set) flow into the index by trigger.
         $this->pdo->prepare(
             "INSERT INTO hosts (domain, display_name, environment, status, created_at, updated_at)
              VALUES ('search-test.example', 'Search Test', 'staging', 'active', NOW(), NOW())",
@@ -92,7 +93,7 @@ final class UserSearchIndexIntegTest extends IntegTestCase
         )->execute([$this->playerUuid]);
         $this->pdo->prepare(
             "UPDATE users SET first_name = 'Searchy', last_name = 'McTestface',
-                primary_host_id = ?, primary_home_visibility = 'public'
+                primary_host_id = ?, primary_home_visibility = 'private'
              WHERE user_id = ?",
         )->execute([$hostId, $this->playerUuid]);
 
@@ -112,17 +113,24 @@ final class UserSearchIndexIntegTest extends IntegTestCase
             $this->assertArrayNotHasKey('email', $result['usernames'][0]);
         }
 
-        // Private primary home disappears from the index + API.
-        $this->pdo->prepare(
-            "UPDATE users SET primary_home_visibility = 'private' WHERE user_id = ?",
-        )->execute([$this->playerUuid]);
-        $this->assertNull($this->indexRow()['primary_home'] ?? null);
-        $this->assertNull($this->search('sear')['usernames'][0]['primary_host'] ?? null);
+        // Flipping the deprecated visibility column either way
+        // never hides the primary home (always public when set).
+        foreach (['public', 'private'] as $visibility) {
+            $this->pdo->prepare(
+                'UPDATE users SET primary_home_visibility = ? WHERE user_id = ?',
+            )->execute([$visibility, $this->playerUuid]);
+            $this->assertSame(
+                'search-test.example',
+                $this->indexRow()['primary_home'] ?? null,
+                "visibility={$visibility} must not gate primary_home",
+            );
+            $this->assertSame(
+                'search-test.example',
+                $this->search('sear')['usernames'][0]['primary_host'] ?? null,
+            );
+        }
 
-        // Host suspension also clears it; reactivation restores.
-        $this->pdo->prepare(
-            "UPDATE users SET primary_home_visibility = 'public' WHERE user_id = ?",
-        )->execute([$this->playerUuid]);
+        // Host suspension clears it; reactivation restores.
         $this->pdo->prepare("UPDATE hosts SET status = 'suspended' WHERE id = ?")
             ->execute([$hostId]);
         $this->assertNull($this->indexRow()['primary_home'] ?? null);

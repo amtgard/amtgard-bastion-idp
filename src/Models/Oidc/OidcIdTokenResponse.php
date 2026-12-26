@@ -116,10 +116,10 @@ final class OidcIdTokenResponse extends IdTokenResponse
             $claims['preferred_username'] = $userClaims['preferred_username'];
         }
 
-        // Primary-home (M6, design §5): amtgard_primary_home is present
-        // in user claims only when the user made it public and the host
-        // is active; re-add it past the ClaimExtractor (which has no
-        // claim set for it) so public means emitted, private omitted.
+        // Primary-home (M6, design §5): always public when set;
+        // amtgard_primary_home is present in user claims when a
+        // primary host is set and active; re-add it past the
+        // ClaimExtractor (which has no claim set for it).
         if (isset($userClaims['amtgard_primary_home'])) {
             $claims['amtgard_primary_home'] = $userClaims['amtgard_primary_home'];
         }

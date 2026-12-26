@@ -23,7 +23,7 @@ final class FakePrimaryHomeRepository implements PrimaryHomeRepositoryInterface
     {
     }
 
-    public function seed(string $userUuid, ?int $hostId, string $visibility): void
+    public function seed(string $userUuid, ?int $hostId, string $visibility = 'public'): void
     {
         $host = $hostId === null ? null : ($this->hosts[$hostId] ?? null);
         $this->rows[$userUuid] = [
@@ -42,10 +42,11 @@ final class FakePrimaryHomeRepository implements PrimaryHomeRepositoryInterface
         return $this->rows[$userUuid] ?? null;
     }
 
-    public function updatePreference(string $userUuid, ?int $primaryHostId, string $visibility): void
+    public function updatePreference(string $userUuid, ?int $primaryHostId): void
     {
         $this->writes++;
-        $this->seed($userUuid, $primaryHostId, $visibility);
+        // Always public when set; deprecated column pinned 'public'.
+        $this->seed($userUuid, $primaryHostId, 'public');
     }
 }
 
@@ -176,7 +177,7 @@ final class PrimaryHomeTest extends TestCase
             $state['hosts'],
         ));
         $this->assertNull($state['primaryHostId']);
-        $this->assertSame('private', $state['visibility']);
+        $this->assertArrayNotHasKey('visibility', $state);
         $this->assertNull($state['primaryHost']);
         $this->assertDecisionLogged('profile_state', 'none');
     }
@@ -188,7 +189,7 @@ final class PrimaryHomeTest extends TestCase
         $state = $this->primaryHome->profileState(self::USER);
 
         $this->assertSame(4, $state['primaryHostId']);
-        $this->assertSame('public', $state['visibility']);
+        $this->assertArrayNotHasKey('visibility', $state);
         $this->assertSame('suspended.example.org', $state['primaryHost']['domain'] ?? null);
         $this->assertSame('suspended', $state['primaryHost']['status'] ?? null);
         $this->assertSame([1, 2], array_map(
@@ -198,45 +199,45 @@ final class PrimaryHomeTest extends TestCase
         $this->assertDecisionLogged('profile_state', 'selected');
     }
 
-    public function testProfileStateForUnknownUserDefaultsPrivate(): void
+    public function testProfileStateForUnknownUserHasNoSelection(): void
     {
         $state = $this->primaryHome->profileState('missing-user');
 
         $this->assertNull($state['primaryHostId']);
-        $this->assertSame('private', $state['visibility']);
+        $this->assertArrayNotHasKey('visibility', $state);
         $this->assertNull($state['primaryHost']);
         $this->assertDecisionLogged('profile_state', 'none');
     }
 
-    public function testSetActiveHostPublicThenClaimEmitted(): void
+    public function testSetActiveHostThenClaimEmitted(): void
     {
-        $result = $this->primaryHome->update(self::USER, 1, 'public');
+        $result = $this->primaryHome->update(self::USER, 1);
 
         $this->assertTrue($result->ok);
         $this->assertSame('updated', $result->reason);
         $this->assertSame(1, $result->primaryHostId);
-        $this->assertSame('public', $result->visibility);
         $this->assertSame(1, $this->preferences->writes);
         $this->assertSame('rhorho.example.org', $this->primaryHome->publicClaimDomain(self::USER));
         $this->assertDecisionLogged('update', 'updated');
         $this->assertClaimLogged('public');
     }
 
-    public function testPrivatePreferenceIsStoredOnlyNeverEmitted(): void
+    public function testLegacyPrivateRowIsAlwaysPublic(): void
     {
-        $result = $this->primaryHome->update(self::USER, 1, 'private');
+        // A pre-2026-12-26 row still carrying visibility='private'
+        // (or any non-public value) is emitted anyway: the column
+        // is deprecated and never consulted.
+        $this->preferences->seed(self::USER, 1, 'private');
 
-        $this->assertTrue($result->ok);
-        $this->assertSame(1, $this->preferences->rows[self::USER]['primary_host_id']);
-        $this->assertNull($this->primaryHome->publicClaimDomain(self::USER));
-        $this->assertClaimLogged('private');
+        $this->assertSame('rhorho.example.org', $this->primaryHome->publicClaimDomain(self::USER));
+        $this->assertClaimLogged('public');
     }
 
     public function testClearPreference(): void
     {
         $this->preferences->seed(self::USER, 1, 'public');
 
-        $result = $this->primaryHome->update(self::USER, null, 'private');
+        $result = $this->primaryHome->update(self::USER, null);
 
         $this->assertTrue($result->ok);
         $this->assertSame('cleared', $result->reason);
@@ -250,7 +251,7 @@ final class PrimaryHomeTest extends TestCase
     {
         $this->preferences->seed(self::USER, 1, 'public');
 
-        $result = $this->primaryHome->update(self::USER, 1, 'public');
+        $result = $this->primaryHome->update(self::USER, 1);
 
         $this->assertTrue($result->ok);
         $this->assertSame('unchanged', $result->reason);
@@ -258,49 +259,38 @@ final class PrimaryHomeTest extends TestCase
         $this->assertDecisionLogged('update', 'unchanged');
     }
 
-    public function testVisibilityToggleRetainsSuspendedHost(): void
+    public function testResavingSuspendedHostIsUnchangedNotRejected(): void
     {
         $this->preferences->seed(self::USER, 4, 'public');
 
-        $result = $this->primaryHome->update(self::USER, 4, 'private');
+        $result = $this->primaryHome->update(self::USER, 4);
 
         $this->assertTrue($result->ok);
-        $this->assertSame('updated', $result->reason);
+        $this->assertSame('unchanged', $result->reason);
         $this->assertSame(4, $result->primaryHostId);
-        $this->assertSame('private', $result->visibility);
-        $this->assertDecisionLogged('update', 'updated');
+        $this->assertSame(0, $this->preferences->writes);
+        $this->assertDecisionLogged('update', 'unchanged');
     }
 
     public function testSwitchBetweenActiveHosts(): void
     {
         $this->preferences->seed(self::USER, 1, 'public');
 
-        $result = $this->primaryHome->update(self::USER, 2, 'public');
+        $result = $this->primaryHome->update(self::USER, 2);
 
         $this->assertTrue($result->ok);
         $this->assertSame('swordknight.example.org', $this->primaryHome->publicClaimDomain(self::USER));
-    }
-
-    public function testInvalidVisibilityRejectedWithoutWrite(): void
-    {
-        $result = $this->primaryHome->update(self::USER, 1, 'friends');
-
-        $this->assertFalse($result->ok);
-        $this->assertSame('invalid_visibility', $result->reason);
-        $this->assertSame(0, $this->preferences->writes);
-        $this->assertDecisionLogged('update', 'invalid_visibility');
     }
 
     public function testUnknownHostRejectedWithoutWrite(): void
     {
         $this->preferences->seed(self::USER, 1, 'public');
 
-        $result = $this->primaryHome->update(self::USER, 999, 'public');
+        $result = $this->primaryHome->update(self::USER, 999);
 
         $this->assertFalse($result->ok);
         $this->assertSame('host_not_found', $result->reason);
         $this->assertSame(1, $result->primaryHostId);
-        $this->assertSame('public', $result->visibility);
         $this->assertSame(0, $this->preferences->writes);
         $this->assertDecisionLogged('update', 'host_not_found');
     }
@@ -316,7 +306,7 @@ final class PrimaryHomeTest extends TestCase
     #[DataProvider('inactiveHostIds')]
     public function testSelectingInactiveHostRejected(int $hostId): void
     {
-        $result = $this->primaryHome->update(self::USER, $hostId, 'public');
+        $result = $this->primaryHome->update(self::USER, $hostId);
 
         $this->assertFalse($result->ok);
         $this->assertSame('host_not_active', $result->reason);
@@ -363,12 +353,12 @@ final class PrimaryHomeTest extends TestCase
         $this->assertClaimLogged('missing_user');
     }
 
-    public function testNonPublicVisibilityValuesNormalizeToPrivate(): void
+    public function testNonPublicVisibilityValuesStillEmit(): void
     {
         $this->preferences->seed(self::USER, 1, 'PUBLIC');
 
-        $this->assertNull($this->primaryHome->publicClaimDomain(self::USER));
-        $this->assertSame('private', $this->primaryHome->profileState(self::USER)['visibility']);
-        $this->assertClaimLogged('private');
+        $this->assertSame('rhorho.example.org', $this->primaryHome->publicClaimDomain(self::USER));
+        $this->assertArrayNotHasKey('visibility', $this->primaryHome->profileState(self::USER));
+        $this->assertClaimLogged('public');
     }
 }

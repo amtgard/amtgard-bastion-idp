@@ -17,7 +17,7 @@ final class PrimaryHomeRepository implements PrimaryHomeRepositoryInterface
 {
     /** @var list<string> */
     private const FIELDS = [
-        'primary_host_id', 'primary_home_visibility',
+        'primary_host_id',
         'host_id', 'domain', 'display_name', 'environment', 'status',
     ];
 
@@ -31,7 +31,6 @@ final class PrimaryHomeRepository implements PrimaryHomeRepositoryInterface
     {
         $recordSet = $this->execute(
             'SELECT u.primary_host_id AS primary_host_id, '
-            . 'u.primary_home_visibility AS primary_home_visibility, '
             . 'h.id AS host_id, h.domain AS domain, h.display_name AS display_name, '
             . 'h.environment AS environment, h.status AS status '
             . 'FROM users u LEFT JOIN hosts h ON h.id = u.primary_host_id '
@@ -56,15 +55,16 @@ final class PrimaryHomeRepository implements PrimaryHomeRepositoryInterface
     }
 
     #[\Override]
-    public function updatePreference(string $userUuid, ?int $primaryHostId, string $visibility): void
+    public function updatePreference(string $userUuid, ?int $primaryHostId): void
     {
+        // Always public when set; the deprecated visibility column
+        // is pinned to 'public' for rollback consistency, never read.
         $this->execute(
             'UPDATE users SET primary_host_id = NULLIF(:primary_host_id, \'\'), '
-            . 'primary_home_visibility = :primary_home_visibility '
+            . "primary_home_visibility = 'public' "
             . 'WHERE user_id = :user_id',
             [
                 'primary_host_id' => $primaryHostId === null ? '' : (string) $primaryHostId,
-                'primary_home_visibility' => $visibility,
                 'user_id' => $userUuid,
             ],
         );

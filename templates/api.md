@@ -201,7 +201,7 @@ Verify the RS256 `id_token` against JWKS. Check `iss`, `aud` (your `client_id`),
 | `email` | `email` | `users.email` when set |
 | `name` | `profile` | First and last name when either is non-empty |
 | `preferred_username` | `openid` | Canonical username when claimed (identity claim, not profile-gated) |
-| `amtgard_primary_home` | `openid` | Primary host domain, only when the user made it public and the host is active; private is never emitted |
+| `amtgard_primary_home` | `openid` | Primary host domain whenever a primary home is set and the host is active (always public; no visibility toggle) |
 | `updated_at` | `profile` | `users.updated_at` as a Unix timestamp when set |
 
 Absent claims are omitted. `email_verified`, `picture`, `orkid`, `orkuser`, `policy`, `pvh`, and `client_metadata` are never on the `id_token`.

@@ -26,10 +26,14 @@ on the searchable keys (username, name, email) for prefix search.
                   "primary_host": null}]}
   ```
 
-  `primary_host` is the public primary-home domain, present only
-  when the user set visibility public and the host is active
-  (same rule as the `amtgard_primary_home` claim); otherwise
-  null. No email or user id is returned.
+  `primary_host` is the primary-home domain. Primary home is
+  **always public when set** (kingdom/host affiliation is public
+  in ORK; there is no private/public toggle — Noah 2026-12-26):
+  present whenever a primary host is set and that host is active
+  (same rule as the `amtgard_primary_home` id_token/userinfo
+  claim), regardless of the deprecated
+  `users.primary_home_visibility` column; otherwise null. No
+  email or user id is returned.
 - **Errors:** 400 missing/too-short/invalid prefix, 401 bad or
   missing client credentials, 429 per-client rate limit
   (300/minute fixed window, in-process abuse brake).

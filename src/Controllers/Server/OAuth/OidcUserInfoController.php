@@ -37,8 +37,8 @@ final class OidcUserInfoController
         summary: 'OpenID UserInfo',
         description: 'Identity claims for the access token from POST /oauth/token. Requires the openid scope. '
             . 'Returns sub, plus preferred_username whenever a canonical username is claimed (identity, not '
-            . 'profile-gated), plus amtgard_primary_home when the user made their primary home public '
-            . '(host domain; private is stored-only and never emitted), plus scoped email, name, and updated_at. Does not return '
+            . 'profile-gated), plus amtgard_primary_home whenever a primary home is set and its host '
+            . 'is active (host domain; primary home is always public, no visibility toggle), plus scoped email, name, and updated_at. Does not return '
             . 'iss, aud, exp, iat, nonce, ORK profile, or IAM policy. An authorization JWT is rejected. POST accepts '
             . 'access_token in the form body when the Authorization header is absent; '
             . 'the header wins when both are present.',
@@ -225,9 +225,9 @@ final class OidcUserInfoController
         if (isset($claims['preferred_username'])) {
             $body['preferred_username'] = $claims['preferred_username'];
         }
-        // Primary-home (design §5): present in claims only when public
-        // and the host is active; emitted like preferred_username, not
-        // profile-gated. Private never reaches this array.
+        // Primary-home (design §5): always public when set; present
+        // in claims when set and the host is active; emitted like
+        // preferred_username, not profile-gated.
         if (isset($claims['amtgard_primary_home'])) {
             $body['amtgard_primary_home'] = $claims['amtgard_primary_home'];
         }

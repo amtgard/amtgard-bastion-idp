@@ -13,8 +13,9 @@ use Phinx\Migration\AbstractMigration;
  * keys (username, name, email) are indexed; the utf8mb4 ci
  * collation makes prefix LIKE case-insensitive over the indexes.
  * Email is a search key only and is never returned by the API.
- * primary_home is the public primary-host domain or NULL (private,
- * unset, or inactive host), matching the amtgard_primary_home claim
+ * primary_home is the primary-host domain whenever set and the
+ * host is active (always public — no visibility toggle, Noah
+ * 2026-12-26), else NULL, matching the amtgard_primary_home claim
  * rule. username is the claimed canonical name or NULL; the API
  * only returns rows with a username.
  *
@@ -66,8 +67,7 @@ final class CreateUserSearchIndex extends AbstractMigration
                             NULLIF(TRIM(u.first_name), ''),
                             NULLIF(TRIM(u.last_name), ''))), ''),
                         NULLIF(TRIM(u.email), ''),
-                        CASE WHEN u.primary_home_visibility = 'public'
-                                  AND h.status = 'active'
+                        CASE WHEN h.status = 'active'
                              THEN h.domain ELSE NULL END,
                         NOW()
                     FROM users u
@@ -109,8 +109,8 @@ final class CreateUserSearchIndex extends AbstractMigration
             'CREATE TRIGGER trg_user_search_index_hosts_au AFTER UPDATE ON hosts '
                 . 'FOR EACH ROW UPDATE user_search_index i '
                 . 'JOIN users u ON u.user_id = i.search_key '
-                . "SET i.primary_home = CASE WHEN u.primary_home_visibility = 'public' "
-                . "AND NEW.status = 'active' THEN NEW.domain ELSE NULL END, "
+                . "SET i.primary_home = CASE WHEN NEW.status = 'active' "
+                . "THEN NEW.domain ELSE NULL END, "
                 . 'i.updated_at = NOW() WHERE u.primary_host_id = NEW.id',
             'CREATE TRIGGER trg_user_search_index_hosts_bd BEFORE DELETE ON hosts '
                 . 'FOR EACH ROW UPDATE user_search_index i '
@@ -132,8 +132,7 @@ final class CreateUserSearchIndex extends AbstractMigration
                     NULLIF(TRIM(u.first_name), ''),
                     NULLIF(TRIM(u.last_name), ''))), ''),
                 NULLIF(TRIM(u.email), ''),
-                CASE WHEN u.primary_home_visibility = 'public'
-                          AND h.status = 'active'
+                CASE WHEN h.status = 'active'
                      THEN h.domain ELSE NULL END,
                 NOW()
             FROM users u

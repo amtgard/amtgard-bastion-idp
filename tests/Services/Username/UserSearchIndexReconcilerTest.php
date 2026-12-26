@@ -55,4 +55,18 @@ final class UserSearchIndexReconcilerTest extends TestCase
         );
         $this->assertTrue(UserSearchIndexReconciler::isClean($drift));
     }
+
+    public function testExpectedSqlIgnoresVisibilityColumn(): void
+    {
+        // Always public when set: projection must not gate on the
+        // deprecated visibility column.
+        $this->assertStringNotContainsString(
+            'primary_home_visibility',
+            UserSearchIndexReconciler::EXPECTED_SQL,
+        );
+        $this->assertStringContainsString(
+            "h.status = 'active'",
+            UserSearchIndexReconciler::EXPECTED_SQL,
+        );
+    }
 }
