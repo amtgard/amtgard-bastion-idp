@@ -43,7 +43,7 @@ final class CreateUserSearchIndex extends AbstractMigration
                 UNIQUE KEY ux_user_search_index_username (username),
                 KEY ix_user_search_index_name (name),
                 KEY ix_user_search_index_email (email)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
             SQL);
 
         // One-row rebuild from the primary tables. Username comes
