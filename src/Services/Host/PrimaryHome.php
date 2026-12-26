@@ -15,18 +15,21 @@ use Amtgard\IdP\Utility\Log\IdpLogging;
  * grants no rights anywhere (design invariant 4) — changing it is a
  * preference edit, never provisioning.
  *
- * The amtgard_primary_home claim (host domain) is emitted in id_token
- * and userinfo only when visibility is public AND the host is active.
- * Private is stored-only in v1; a suspended/removed primary host omits
- * the claim while the preference is retained for reinstatement.
+ * Primary home is ALWAYS PUBLIC when set (Noah 2026-12-26: kingdom
+ * host affiliation is not sensitive — it is public in ORK — so there
+ * is no private/public toggle). The amtgard_primary_home claim (host
+ * domain) is emitted in id_token and userinfo whenever a primary
+ * host is set and that host is active, regardless of the deprecated
+ * users.primary_home_visibility column (kept, always written
+ * 'public', only so a code rollback stays consistent). A
+ * suspended/removed primary host omits the claim while the
+ * preference is retained for reinstatement.
  *
  * Every decision branch logs a decision record and is asserted in tests.
  */
 final class PrimaryHome
 {
     public const CLAIM = 'amtgard_primary_home';
-    /** @var list<string> */
-    public const VISIBILITIES = ['private', 'public'];
 
     public function __construct(
         private readonly PrimaryHomeRepositoryInterface $preferences,
@@ -42,7 +45,6 @@ final class PrimaryHome
      * @return array{
      *     hosts: list<array<string, string|int|null>>,
      *     primaryHostId: int|null,
-     *     visibility: string,
      *     primaryHost: array<string, string|int|null>|null,
      * }
      */
@@ -57,7 +59,6 @@ final class PrimaryHome
         $primaryHostId = isset($preference['primary_host_id'])
             ? (int) $preference['primary_host_id']
             : null;
-        $visibility = $this->normalizeVisibility($preference['primary_home_visibility'] ?? null);
         $primaryHost = null;
         if ($primaryHostId !== null && ($preference['host_id'] ?? null) !== null) {
             $primaryHost = [
@@ -72,7 +73,6 @@ final class PrimaryHome
         $this->logDecision('profile_state', $primaryHostId === null ? 'none' : 'selected', [
             'user_uuid' => $userUuid,
             'primary_host_id' => $primaryHostId,
-            'visibility' => $visibility,
             'active_hosts' => count($activeHosts),
             'host_status' => $primaryHost['status'] ?? null,
         ]);
@@ -80,33 +80,23 @@ final class PrimaryHome
         return [
             'hosts' => $activeHosts,
             'primaryHostId' => $primaryHostId,
-            'visibility' => $visibility,
             'primaryHost' => $primaryHost,
         ];
     }
 
     /**
-     * Set, clear, or re-visibility the preference. Selecting a host
-     * requires it to exist and be active; keeping the already-selected
-     * host is always allowed, even if it has since been suspended or
-     * removed, so a visibility toggle never forces a clear.
+     * Set or clear the preference (always public when set; there is
+     * no visibility choice). Selecting a host requires it to exist
+     * and be active; re-saving the already-selected host is always
+     * allowed, even if it has since been suspended or removed, so
+     * saving the form never forces a clear.
      */
-    public function update(string $userUuid, ?int $primaryHostId, string $visibility): PrimaryHomeResult
+    public function update(string $userUuid, ?int $primaryHostId): PrimaryHomeResult
     {
-        if (!in_array($visibility, self::VISIBILITIES, true)) {
-            $this->logDecision('update', 'invalid_visibility', [
-                'user_uuid' => $userUuid,
-                'primary_host_id' => $primaryHostId,
-            ]);
-
-            return new PrimaryHomeResult(false, 'invalid_visibility', $primaryHostId, 'private');
-        }
-
         $preference = $this->preferences->preferenceForUser($userUuid);
         $currentHostId = isset($preference['primary_host_id'])
             ? (int) $preference['primary_host_id']
             : null;
-        $currentVisibility = $this->normalizeVisibility($preference['primary_home_visibility'] ?? null);
 
         if ($primaryHostId !== null && $primaryHostId !== $currentHostId) {
             $host = $this->hosts->findById($primaryHostId);
@@ -116,7 +106,7 @@ final class PrimaryHome
                     'primary_host_id' => $primaryHostId,
                 ]);
 
-                return new PrimaryHomeResult(false, 'host_not_found', $currentHostId, $currentVisibility);
+                return new PrimaryHomeResult(false, 'host_not_found', $currentHostId);
             }
             if (($host['status'] ?? null) !== 'active') {
                 $this->logDecision('update', 'host_not_active', [
@@ -125,39 +115,38 @@ final class PrimaryHome
                     'host_status' => $host['status'] ?? null,
                 ]);
 
-                return new PrimaryHomeResult(false, 'host_not_active', $currentHostId, $currentVisibility);
+                return new PrimaryHomeResult(false, 'host_not_active', $currentHostId);
             }
         }
 
-        if ($primaryHostId === $currentHostId && $visibility === $currentVisibility) {
+        if ($primaryHostId === $currentHostId) {
             $this->logDecision('update', 'unchanged', [
                 'user_uuid' => $userUuid,
                 'primary_host_id' => $primaryHostId,
-                'visibility' => $visibility,
             ]);
 
-            return new PrimaryHomeResult(true, 'unchanged', $primaryHostId, $visibility);
+            return new PrimaryHomeResult(true, 'unchanged', $primaryHostId);
         }
 
-        $this->preferences->updatePreference($userUuid, $primaryHostId, $visibility);
+        $this->preferences->updatePreference($userUuid, $primaryHostId);
         $reason = $primaryHostId === null ? 'cleared' : 'updated';
         $this->logDecision('update', $reason, [
             'user_uuid' => $userUuid,
             'primary_host_id' => $primaryHostId,
             'previous_host_id' => $currentHostId,
-            'visibility' => $visibility,
             'retained_inactive' => $primaryHostId !== null
                 && $primaryHostId === $currentHostId
                 && ($preference['status'] ?? null) !== 'active',
         ]);
 
-        return new PrimaryHomeResult(true, $reason, $primaryHostId, $visibility);
+        return new PrimaryHomeResult(true, $reason, $primaryHostId);
     }
 
     /**
-     * The public claim value, or null when it must be omitted: no
-     * preference, private visibility (stored-only), or a host that is
-     * not currently active. Private never leaks through this path.
+     * The claim value, or null when it must be omitted: no primary
+     * host set, or a host that is not currently active. Primary
+     * home is always public when set — the deprecated visibility
+     * column is never consulted here.
      */
     public function publicClaimDomain(?string $userUuid): ?string
     {
@@ -173,11 +162,6 @@ final class PrimaryHome
 
             return null;
         }
-        if ($this->normalizeVisibility($preference['primary_home_visibility'] ?? null) !== 'public') {
-            $this->logClaimDecision('private', $userUuid);
-
-            return null;
-        }
         $domain = $preference['domain'] ?? null;
         if (($preference['status'] ?? null) !== 'active' || !is_string($domain) || $domain === '') {
             $this->logClaimDecision('host_inactive', $userUuid, [
@@ -190,11 +174,6 @@ final class PrimaryHome
         $this->logClaimDecision('public', $userUuid, ['domain' => $domain]);
 
         return $domain;
-    }
-
-    private function normalizeVisibility(mixed $visibility): string
-    {
-        return $visibility === 'public' ? 'public' : 'private';
     }
 
     /** @param array<string, mixed> $context */

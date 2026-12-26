@@ -23,7 +23,7 @@
         <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
             <span class="block sm:inline">That host is not currently active.</span>
         </div>
-    {% elseif error == 'primary_home_host_not_found' or error == 'primary_home_invalid' or error == 'primary_home_invalid_visibility' %}
+    {% elseif error == 'primary_home_host_not_found' or error == 'primary_home_invalid' %}
         <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
             <span class="block sm:inline">That primary home choice could not be saved.</span>
         </div>
@@ -134,13 +134,7 @@
                                 <span class="block text-sm text-gray-500 mt-1">No active hosts are available to choose yet.</span>
                             {% endif %}
                         </div>
-                        <div class="mb-4">
-                            <label class="block text-gray-700 text-sm font-bold mb-2" for="primary-home-visibility">Visibility</label>
-                            <select class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="primary-home-visibility" name="primary_home_visibility">
-                                <option value="private"{% if primaryHomeVisibility != 'public' %} selected{% endif %}>Private</option>
-                                <option value="public"{% if primaryHomeVisibility == 'public' %} selected{% endif %}>Public</option>
-                            </select>
-                        </div>
+                        <p class="text-sm text-gray-500 mb-4 leading-snug">Your primary home is public: other Amtgard hosts can see which host you call home (like your kingdom in ORK). Choose &ldquo;No primary home&rdquo; to not share one.</p>
                         <button class="bg-primary hover:bg-primary-dark text-white font-bold py-2 px-4 rounded" type="submit">Save Primary Home</button>
                     </form>
                 </div>

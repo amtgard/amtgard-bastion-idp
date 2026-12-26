@@ -427,6 +427,36 @@ final class UsernameRegistry
         return $rows;
     }
 
+    /**
+     * Relying-party global people search over the denormalized
+     * user_search_index: partial (prefix) match on claimed
+     * username, name / name word, or email. Email is a search key
+     * only and never returns. Minimum 2 chars; wildcards and
+     * control characters are rejected (null -> caller 400s).
+     *
+     * @return list<array{username: string, name: string|null, primary_host: string|null}>|null
+     */
+    public function searchPeople(string $raw, int $limit = 10): ?array
+    {
+        $prefix = strtolower(trim((string) preg_replace('/\s+/', ' ', $raw)));
+        if (strlen($prefix) < 2 || strlen($prefix) > 255
+            || preg_match("/^[a-z0-9][a-z0-9@._' -]*$/", $prefix) !== 1) {
+            $this->logDecision('search_people', 'invalid', [
+                'prefix_length' => strlen($prefix),
+            ]);
+
+            return null;
+        }
+        $limit = max(1, min(10, $limit));
+        $rows = $this->claims->searchIndexByPrefix($prefix, $limit);
+        $this->logDecision('search_people', 'listed', [
+            'prefix' => $prefix,
+            'count' => count($rows),
+        ]);
+
+        return $rows;
+    }
+
     private function alreadyClaimedResult(string $userId, string $requested, string $owned): UsernameClaimResult
     {
         if ($owned === $requested) {

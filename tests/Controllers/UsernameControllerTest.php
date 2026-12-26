@@ -54,7 +54,6 @@ final class UsernameControllerTest extends TestCase
         $primaryHome->method('profileState')->willReturn([
             'hosts' => [],
             'primaryHostId' => null,
-            'visibility' => 'private',
             'primaryHost' => null,
         ]);
 

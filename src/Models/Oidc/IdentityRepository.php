@@ -22,10 +22,10 @@ final class IdentityRepository implements IdentityProviderInterface
     {
         $user = $this->userRepository->getUserEntityById((string) $identifier);
         if ($user instanceof OAuthUser) {
-            // Primary-home claim (design §5): resolved fresh at token
-            // time and attached only when public + host active, so a
-            // private preference or suspended host never reaches the
-            // id_token.
+            // Primary-home claim (design §5): always public when
+            // set; resolved fresh at token time and attached when a
+            // primary host is set + active, so an unset preference
+            // or suspended host never reaches the id_token.
             $user->setPrimaryHomeDomain(
                 $this->primaryHome->publicClaimDomain((string) $identifier),
             );

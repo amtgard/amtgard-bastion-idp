@@ -83,7 +83,6 @@ final class UsernameController
             ),
             'primaryHomeHosts' => $primaryHomeState['hosts'],
             'primaryHostId' => $primaryHomeState['primaryHostId'],
-            'primaryHomeVisibility' => $primaryHomeState['visibility'],
             'primaryHomeHost' => $primaryHomeState['primaryHost'],
         ]));
 

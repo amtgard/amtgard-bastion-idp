@@ -11,11 +11,11 @@ final class OidcClaimFactory
     /**
      * Identity claims for an id_token or UserInfo body. Empty keys are omitted.
      *
-     * $primaryHomeDomain is the resolved public primary-home claim value
-     * (design §5): callers pass it only when the user's visibility is
-     * public and the host is active (PrimaryHome::publicClaimDomain);
-     * null omits amtgard_primary_home entirely, so a private preference
-     * is never emitted.
+     * $primaryHomeDomain is the resolved primary-home claim value
+     * (design §5): primary home is always public when set, so callers
+     * pass it whenever a primary host is set and active
+     * (PrimaryHome::publicClaimDomain); null (unset/inactive host)
+     * omits amtgard_primary_home entirely.
      *
      * @return array<string, int|string>
      */

@@ -15,8 +15,9 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 /**
  * Primary-home preference edit (identity registry design §5). Session
  * auth via LocalIdpAuthMiddleware; CSRF on the POST. Routing/discovery
- * only: this grants no membership or rights in the chosen host, and
- * the domain is emitted as a claim only when visibility is public.
+ * only: this grants no membership or rights in the chosen host.
+ * Primary home is always public when set (no visibility toggle);
+ * a legacy primary_home_visibility form field is ignored.
  */
 final class PrimaryHomeController
 {
@@ -31,9 +32,10 @@ final class PrimaryHomeController
         path: '/resources/profile/primary-home',
         operationId: 'primaryHomeUpdate',
         summary: 'Set or clear the primary-home preference',
-        description: 'Select an active host or clear the preference, with private/public visibility. '
-            . 'Public emits the amtgard_primary_home claim (host domain) in id_token/userinfo; '
-            . 'private is stored-only. No membership or rights are conferred.',
+        description: 'Select an active host or clear the preference. Primary home is always '
+            . 'public when set: the amtgard_primary_home claim (host domain) is emitted in '
+            . 'id_token/userinfo and the host appears in people search. '
+            . 'No membership or rights are conferred.',
         tags: ['Host Registry'],
         security: [['idpSession' => []]],
         responses: [new OA\Response(response: 302, description: 'Redirect to identity page with success/error banner')],
@@ -60,16 +62,12 @@ final class PrimaryHomeController
             return $this->invalid($response, (string) $user->getUserId(), $returnTo);
         }
         $primaryHostId = $rawHostId === '' ? null : (int) $rawHostId;
-        $visibility = isset($body['primary_home_visibility']) && is_string($body['primary_home_visibility'])
-            ? $body['primary_home_visibility']
-            : '';
 
-        $result = $this->primaryHome->update((string) $user->getUserId(), $primaryHostId, $visibility);
+        $result = $this->primaryHome->update((string) $user->getUserId(), $primaryHostId);
         $this->idpLogging->app()->info('primary home update submitted', [
             'user_uuid' => $user->getUserId(),
             'outcome' => $result->reason,
             'primary_host_id' => $result->primaryHostId,
-            'visibility' => $result->visibility,
         ]);
 
         if ($result->ok) {

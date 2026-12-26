@@ -26,6 +26,10 @@ final class FakeUsernameClaimRepository implements UsernameClaimRepositoryInterf
     public bool $failDelete = false;
     public bool $failAudit = false;
     public bool $failRestore = false;
+    /** @var array<string, string> username => public primary host */
+    public array $primaryHosts = [];
+    /** @var array<string, array{name: string, email: string}> username => index fields */
+    public array $indexFields = [];
     /** Simulate a concurrent claim landing between check and insert. */
     public ?array $raceInsertRow = null;
 
@@ -127,6 +131,33 @@ final class FakeUsernameClaimRepository implements UsernameClaimRepositoryInterf
             }
         }
         usort($matches, static fn (array $a, array $b): int => strcmp((string) $a['username'], (string) $b['username']));
+
+        return array_slice($matches, 0, $limit);
+    }
+
+    public function searchIndexByPrefix(string $prefix, int $limit): array
+    {
+        $matches = [];
+        foreach ($this->rows as $row) {
+            if ($row['status'] !== 'claimed') {
+                continue;
+            }
+            $username = (string) $row['username'];
+            $fields = $this->indexFields[$username] ?? ['name' => '', 'email' => ''];
+            $name = strtolower($fields['name']);
+            $hit = str_starts_with($username, $prefix)
+                || str_starts_with($name, $prefix)
+                || str_contains($name, ' ' . $prefix)
+                || str_starts_with(strtolower($fields['email']), $prefix);
+            if ($hit) {
+                $matches[] = [
+                    'username' => $username,
+                    'name' => $fields['name'] !== '' ? $fields['name'] : null,
+                    'primary_host' => $this->primaryHosts[$username] ?? null,
+                ];
+            }
+        }
+        usort($matches, static fn (array $a, array $b): int => strcmp($a['username'], $b['username']));
 
         return array_slice($matches, 0, $limit);
     }
@@ -588,5 +619,54 @@ final class UsernameRegistryTest extends TestCase
         $all = $this->registry->search('', 500);
         $this->assertCount(3, $all);
         $this->assertDecisionLogged('search', 'listed');
+    }
+
+    public function testSearchPeopleReturnsClaimedOnlyWithPrimaryHost(): void
+    {
+        $this->repo->seed('megiddo', 'claimed', 'user-1', 'self');
+        $this->repo->seed('megatron', 'claimed', 'user-2', 'self');
+        $this->repo->seed('mega-reserved', 'reserved');
+        $this->repo->seed('mega-old', 'tombstoned');
+        $this->repo->seed('grace', 'claimed', 'user-3', 'self');
+        $this->repo->primaryHosts['megiddo'] = 'staging.rhorho.net';
+
+        $rows = $this->registry->searchPeople(' MEG ');
+        $this->assertSame([
+            ['username' => 'megatron', 'name' => null, 'primary_host' => null],
+            ['username' => 'megiddo', 'name' => null, 'primary_host' => 'staging.rhorho.net'],
+        ], $rows);
+        $this->assertDecisionLogged('search_people', 'listed');
+    }
+
+    public function testSearchPeopleRejectsShortAndInvalid(): void
+    {
+        $this->repo->seed('ada', 'claimed', 'user-1', 'self');
+        foreach (['', 'a', '%_', '-ada', 'a%b', str_repeat('a', 256)] as $bad) {
+            $this->assertNull($this->registry->searchPeople($bad), $bad);
+        }
+        $this->assertDecisionLogged('search_people', 'invalid');
+    }
+
+    public function testSearchPeopleClampsLimit(): void
+    {
+        foreach (range(1, 15) as $i) {
+            $this->repo->seed('ada' . $i, 'claimed', 'user-' . $i, 'self');
+        }
+        $this->assertCount(10, $this->registry->searchPeople('ada', 500) ?? []);
+        $this->assertCount(1, $this->registry->searchPeople('ada', 0) ?? []);
+    }
+
+    public function testSearchPeopleByNameWordAndEmailPrefixWithoutLeakingEmail(): void
+    {
+        $this->repo->seed('megiddo', 'claimed', 'user-1', 'self');
+        $this->repo->indexFields['megiddo'] = [
+            'name' => 'Noah Scarborough', 'email' => 'noah@example.com',
+        ];
+        $byName = $this->registry->searchPeople('scar');
+        $this->assertSame('megiddo', $byName[0]['username'] ?? null);
+        $this->assertSame('Noah Scarborough', $byName[0]['name'] ?? null);
+        $byEmail = $this->registry->searchPeople('noah@exa');
+        $this->assertSame('megiddo', $byEmail[0]['username'] ?? null);
+        $this->assertArrayNotHasKey('email', $byEmail[0]);
     }
 }

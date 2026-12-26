@@ -63,7 +63,6 @@ final class PrimaryHomeRepositoryTest extends TestCase
     {
         $repository = new PrimaryHomeRepository($this->database($this->recordSet([[
             'primary_host_id' => '7',
-            'primary_home_visibility' => 'public',
             'host_id' => '7',
             'domain' => 'rhorho.example.org',
             'display_name' => 'Rhorho',
@@ -75,7 +74,6 @@ final class PrimaryHomeRepositoryTest extends TestCase
 
         $this->assertSame([
             'primary_host_id' => 7,
-            'primary_home_visibility' => 'public',
             'host_id' => 7,
             'domain' => 'rhorho.example.org',
             'display_name' => 'Rhorho',
@@ -84,7 +82,6 @@ final class PrimaryHomeRepositoryTest extends TestCase
         ], $row);
         $this->assertSame(
             'SELECT u.primary_host_id AS primary_host_id, '
-            . 'u.primary_home_visibility AS primary_home_visibility, '
             . 'h.id AS host_id, h.domain AS domain, h.display_name AS display_name, '
             . 'h.environment AS environment, h.status AS status '
             . 'FROM users u LEFT JOIN hosts h ON h.id = u.primary_host_id '
@@ -99,7 +96,6 @@ final class PrimaryHomeRepositoryTest extends TestCase
     {
         $repository = new PrimaryHomeRepository($this->database($this->recordSet([[
             'primary_host_id' => null,
-            'primary_home_visibility' => 'private',
             'host_id' => null,
             'domain' => '',
             'display_name' => null,
@@ -111,7 +107,7 @@ final class PrimaryHomeRepositoryTest extends TestCase
 
         $this->assertNotNull($row);
         $this->assertNull($row['primary_host_id']);
-        $this->assertSame('private', $row['primary_home_visibility']);
+        $this->assertArrayNotHasKey('primary_home_visibility', $row);
         $this->assertNull($row['host_id']);
         $this->assertNull($row['domain']);
         $this->assertNull($row['status']);
@@ -124,22 +120,21 @@ final class PrimaryHomeRepositoryTest extends TestCase
         $this->assertNull($repository->preferenceForUser('missing'));
     }
 
-    public function testUpdatePreferenceBindsHostAndVisibility(): void
+    public function testUpdatePreferenceBindsHostAndPinsVisibilityPublic(): void
     {
         $repository = new PrimaryHomeRepository($this->database());
 
-        $repository->updatePreference('user-1', 7, 'public');
+        $repository->updatePreference('user-1', 7);
 
         $this->assertSame(
             "UPDATE users SET primary_host_id = NULLIF(:primary_host_id, ''), "
-            . 'primary_home_visibility = :primary_home_visibility '
+            . "primary_home_visibility = 'public' "
             . 'WHERE user_id = :user_id',
             $this->executions[0]['sql'],
         );
         $this->assertSame(1, $this->clears);
         $this->assertSame([
             'primary_host_id' => '7',
-            'primary_home_visibility' => 'public',
             'user_id' => 'user-1',
         ], $this->executions[0]['params']);
     }
@@ -148,11 +143,10 @@ final class PrimaryHomeRepositoryTest extends TestCase
     {
         $repository = new PrimaryHomeRepository($this->database());
 
-        $repository->updatePreference('user-1', null, 'private');
+        $repository->updatePreference('user-1', null);
 
         $this->assertSame([
             'primary_host_id' => '',
-            'primary_home_visibility' => 'private',
             'user_id' => 'user-1',
         ], $this->executions[0]['params']);
     }

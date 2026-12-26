@@ -45,9 +45,9 @@ class UserEntity extends RepositoryEntity
     #[Field('primary_host_id')]
     private ?int $primaryHostId = null;
 
-    /** 'private' (default, stored-only) or 'public' (claim emitted). */
+    /** Deprecated: primary home is always public when set; column pinned 'public', never read. */
     #[Field('primary_home_visibility')]
-    private ?string $primaryHomeVisibility = 'private';
+    private ?string $primaryHomeVisibility = 'public';
 
     #[Field('ork_user_id')]
     private ?int $orkUserId;

@@ -25,9 +25,9 @@ class OAuthUser implements UserEntityInterface, ClaimSetInterface
     private UserEntity $userEntity;
 
     /**
-     * Resolved public primary-home domain (design §5), set by
-     * IdentityRepository only when visibility is public and the host
-     * is active; null omits the amtgard_primary_home claim.
+     * Resolved primary-home domain (design §5; always public when
+     * set), set by IdentityRepository when a primary host is set
+     * and active; null omits the amtgard_primary_home claim.
      */
     private ?string $primaryHomeDomain = null;
 

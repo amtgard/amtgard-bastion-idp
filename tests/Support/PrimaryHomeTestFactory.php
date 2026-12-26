@@ -11,8 +11,9 @@ use LogicException;
 
 /**
  * PrimaryHome service backed by in-memory storage for tests that only
- * need the claim-resolution behaviour: pass a domain for a public,
- * active primary home, or null for no preference (claim omitted).
+ * need the claim-resolution behaviour: pass a domain for an
+ * active primary home (always public when set), or null for no
+ * preference (claim omitted).
  */
 final class PrimaryHomeTestFactory
 {
@@ -28,7 +29,6 @@ final class PrimaryHomeTestFactory
                 if ($this->domain === null) {
                     return [
                         'primary_host_id' => null,
-                        'primary_home_visibility' => 'private',
                         'host_id' => null,
                         'domain' => null,
                         'display_name' => null,
@@ -39,7 +39,6 @@ final class PrimaryHomeTestFactory
 
                 return [
                     'primary_host_id' => 1,
-                    'primary_home_visibility' => 'public',
                     'host_id' => 1,
                     'domain' => $this->domain,
                     'display_name' => 'Test Host',
@@ -48,7 +47,7 @@ final class PrimaryHomeTestFactory
                 ];
             }
 
-            public function updatePreference(string $userUuid, ?int $primaryHostId, string $visibility): void
+            public function updatePreference(string $userUuid, ?int $primaryHostId): void
             {
                 throw new LogicException('PrimaryHomeTestFactory storage is read-only');
             }

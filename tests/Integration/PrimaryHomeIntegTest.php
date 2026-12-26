@@ -8,9 +8,10 @@ use Amtgard\IdP\Tests\Integration\Support\IntegHttp;
 
 /**
  * Identity registry M6: primary-home preference over HTTP — set/clear,
- * private never emitted, public claim in id_token/userinfo, inactive
- * host rejected at selection and omitted (preference retained) after
- * suspension. Routing only: no membership/rights semantics.
+ * always public when set (no visibility toggle; legacy form field
+ * ignored), claim in id_token/userinfo, inactive host rejected at
+ * selection and omitted (preference retained) after suspension.
+ * Routing only: no membership/rights semantics.
  */
 final class PrimaryHomeIntegTest extends IntegTestCase
 {
@@ -36,7 +37,7 @@ final class PrimaryHomeIntegTest extends IntegTestCase
         ], $overrides);
     }
 
-    public function testPrimaryHomeVisibilityMatrixAndSuspendedHost(): void
+    public function testPrimaryHomeAlwaysPublicAndSuspendedHost(): void
     {
         // Admin seeds one active and one suspended host.
         $adminHttp = new IntegHttp($this->integBaseUrl());
@@ -89,6 +90,15 @@ final class PrimaryHomeIntegTest extends IntegTestCase
             'does not join you to that host or grant any rights',
             (string) $profile->getBody(),
         );
+        // No private/public toggle on the identity page.
+        $this->assertStringNotContainsString(
+            'primary_home_visibility',
+            (string) $profile->getBody(),
+        );
+        $this->assertStringContainsString(
+            'Your primary home is public',
+            (string) $profile->getBody(),
+        );
 
         // Selecting the suspended host is rejected.
         $csrf = $http->parseCsrfToken((string) $profile->getBody());
@@ -102,34 +112,20 @@ final class PrimaryHomeIntegTest extends IntegTestCase
             $rejected->getHeaderLine('Location'),
         );
 
-        // Private preference: stored, never emitted.
+        // Setting a primary home (even with a legacy
+        // visibility=private form field, which is ignored) emits
+        // the domain claim in id_token and userinfo, without the
+        // profile scope: always public when set.
         $profile = $http->get('/resources/profile/identity');
         $csrf = $http->parseCsrfToken((string) $profile->getBody());
-        $setPrivate = $http->postForm('/resources/profile/primary-home', [
+        $setHome = $http->postForm('/resources/profile/primary-home', [
             '_csrf_token' => $csrf,
             'primary_host_id' => (string) $activeHostId,
             'primary_home_visibility' => 'private',
         ]);
         $this->assertStringContainsString(
             'success=primary_home_updated',
-            $setPrivate->getHeaderLine('Location'),
-        );
-        [$idClaims, $userinfo] = $this->idTokenAndUserinfoClaims($http);
-        $this->assertArrayNotHasKey('amtgard_primary_home', $idClaims);
-        $this->assertArrayNotHasKey('amtgard_primary_home', $userinfo);
-
-        // Public preference: domain claim in id_token and userinfo,
-        // without the profile scope.
-        $profile = $http->get('/resources/profile/identity');
-        $csrf = $http->parseCsrfToken((string) $profile->getBody());
-        $setPublic = $http->postForm('/resources/profile/primary-home', [
-            '_csrf_token' => $csrf,
-            'primary_host_id' => (string) $activeHostId,
-            'primary_home_visibility' => 'public',
-        ]);
-        $this->assertStringContainsString(
-            'success=primary_home_updated',
-            $setPublic->getHeaderLine('Location'),
+            $setHome->getHeaderLine('Location'),
         );
         [$idClaims, $userinfo] = $this->idTokenAndUserinfoClaims($http);
         $this->assertSame('rhorho-staging.example.org', $idClaims['amtgard_primary_home'] ?? null);
@@ -155,16 +151,15 @@ final class PrimaryHomeIntegTest extends IntegTestCase
         $this->assertStringContainsString('currently suspended', (string) $profile->getBody());
         $this->assertStringContainsString('Your preference is kept', (string) $profile->getBody());
 
-        // Visibility toggle with the retained suspended host succeeds.
+        // Re-saving the retained suspended host succeeds (unchanged).
         $csrf = $http->parseCsrfToken((string) $profile->getBody());
-        $toggle = $http->postForm('/resources/profile/primary-home', [
+        $resave = $http->postForm('/resources/profile/primary-home', [
             '_csrf_token' => $csrf,
             'primary_host_id' => (string) $activeHostId,
-            'primary_home_visibility' => 'private',
         ]);
         $this->assertStringContainsString(
-            'success=primary_home_updated',
-            $toggle->getHeaderLine('Location'),
+            'success=primary_home_unchanged',
+            $resave->getHeaderLine('Location'),
         );
 
         // Clear removes the preference.
@@ -173,7 +168,6 @@ final class PrimaryHomeIntegTest extends IntegTestCase
         $clear = $http->postForm('/resources/profile/primary-home', [
             '_csrf_token' => $csrf,
             'primary_host_id' => '',
-            'primary_home_visibility' => 'private',
         ]);
         $this->assertStringContainsString(
             'success=primary_home_cleared',
